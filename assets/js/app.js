@@ -7,13 +7,21 @@ document.addEventListener("DOMContentLoaded", function () {
   console.log("Student Skill Hub initialized successfully.");
 
   // =======================================================
-  // 1. REUSABLE STORAGE & SESSION UTILITIES
+  // 1. REUSABLE STORAGE, SESSION & BACKEND API UTILITIES
   // =======================================================
+  const API_BASE_URL = window.SKILLORA_API_URL || "http://localhost:5000/api";
+
   const STORAGE = {
     users: "ssh_demo_users",
     current: "ssh_demo_current_user",
     skills: "ssh_demo_skills",
     goals: "ssh_demo_goals"
+  };
+
+  const SESSION_KEYS = {
+    token: "skillora_auth_token",
+    user: "skillora_auth_user",
+    redirect: "ssh_redirect_after_login"
   };
 
   const read = (key, fallback) => {
@@ -34,10 +42,77 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   };
 
-  const currentUser = () => read(STORAGE.current, null);
+  const getToken = () => sessionStorage.getItem(SESSION_KEYS.token);
+
+  const currentUser = () => {
+    try {
+      const sessionUser = sessionStorage.getItem(SESSION_KEYS.user);
+      if (sessionUser) return JSON.parse(sessionUser);
+    } catch (e) {
+      console.warn("Could not parse session user:", e);
+    }
+    return read(STORAGE.current, null);
+  };
 
   const setCurrentUser = (user) => {
     save(STORAGE.current, user);
+  };
+
+  const setSession = (token, user) => {
+    if (token) sessionStorage.setItem(SESSION_KEYS.token, token);
+    if (user) {
+      // Safe student profile object (never store passwords or hashes)
+      const safeUser = {
+        id: user.id,
+        name: user.name,
+        email: (user.email || "").toLowerCase(),
+        department: user.department || "",
+        college: user.college || "",
+        bio: user.bio || "",
+        avatar_initials: user.avatar_initials || initials(user.name)
+      };
+      sessionStorage.setItem(SESSION_KEYS.user, JSON.stringify(safeUser));
+      save(STORAGE.current, safeUser);
+    }
+  };
+
+  const clearSession = () => {
+    sessionStorage.removeItem(SESSION_KEYS.token);
+    sessionStorage.removeItem(SESSION_KEYS.user);
+    sessionStorage.removeItem(SESSION_KEYS.redirect);
+    localStorage.removeItem(STORAGE.current);
+  };
+
+  /**
+   * Unified API client for communicating with Express backend
+   */
+  const apiRequest = async (endpoint, method = "GET", body = null) => {
+    const headers = { "Content-Type": "application/json" };
+    const token = getToken();
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    const config = { method, headers };
+    if (body) {
+      config.body = JSON.stringify(body);
+    }
+
+    try {
+      const res = await fetch(`${API_BASE_URL}${endpoint}`, config);
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, status: res.status, data };
+    } catch (err) {
+      console.warn(`[Skillora API] Connection failed (${method} ${endpoint}):`, err);
+      return {
+        ok: false,
+        status: 0,
+        data: {
+          success: false,
+          message: "Cannot connect to Skillora server. Please verify backend is running on http://localhost:5000."
+        }
+      };
+    }
   };
 
   const userKey = (type) => {
@@ -98,7 +173,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // =======================================================
-  // 2. PAGE ROUTE PROTECTION & REDIRECTS (TASK 4)
+  // 2. PAGE ROUTE PROTECTION & SECURE DASHBOARD ACCESS (TASKS 2 & 3)
   // =======================================================
   const page = (location.pathname.split("/").pop() || "index.html").toLowerCase();
 
@@ -108,24 +183,53 @@ document.addEventListener("DOMContentLoaded", function () {
     "skills.html",
     "projects.html",
     "certificates.html",
-    "achievements.html"
+    "achievements.html",
+    "resume.html"
   ];
 
   const signedIn = currentUser();
+  const hasToken = !!getToken();
 
-  if (protectedPages.includes(page) && !signedIn) {
-    sessionStorage.setItem("ssh_redirect_after_login", page);
+  // Redirect authenticated students away from login/register to dashboard
+  if ((page === "login.html" || page === "register.html") && signedIn && hasToken) {
+    location.replace("dashboard.html");
+    return;
+  }
+
+  // Protect private student pages against unauthenticated access
+  if (protectedPages.includes(page) && (!signedIn || !hasToken)) {
+    sessionStorage.setItem(SESSION_KEYS.redirect, page);
     location.replace("login.html");
     return;
   }
 
+  // Asynchronously verify token with backend on protected pages
+  if (protectedPages.includes(page) && hasToken) {
+    apiRequest("/auth/me").then(({ ok, status, data }) => {
+      if (!ok && status === 401) {
+        clearSession();
+        sessionStorage.setItem(SESSION_KEYS.redirect, page);
+        location.replace("login.html?session=expired");
+      } else if (ok && data.user) {
+        // Sync verified database profile into session state
+        setSession(getToken(), data.user);
+        const dashboardName = document.getElementById("dashboardName");
+        if (dashboardName && data.user.name) {
+          dashboardName.textContent = data.user.name.split(" ")[0] || "Student";
+        }
+      }
+    });
+  }
+
   // =======================================================
-  // 3. REUSABLE LOGOUT HANDLER (TASK 3)
+  // 3. SECURE LOGOUT HANDLER (TASKS 2 & 3)
   // =======================================================
-  function handleLogout(event) {
+  async function handleLogout(event) {
     if (event) event.preventDefault();
-    localStorage.removeItem(STORAGE.current);
-    sessionStorage.removeItem("ssh_redirect_after_login");
+    try {
+      await apiRequest("/auth/logout", "POST");
+    } catch (_) {}
+    clearSession();
     toast("Logged out successfully.");
     setTimeout(() => {
       location.href = "index.html";
@@ -259,12 +363,17 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // =======================================================
-  // 6. REGISTRATION WORKFLOW
+  // 6. BACKEND REGISTRATION INTEGRATION (TASK 1)
   // =======================================================
   const registerForm = document.getElementById("registerForm");
   if (registerForm) {
-    registerForm.addEventListener("submit", (event) => {
+    const submitBtn = registerForm.querySelector("button[type='submit']");
+    const originalBtnText = submitBtn ? submitBtn.textContent : "Create Account →";
+
+    registerForm.addEventListener("submit", async (event) => {
       event.preventDefault();
+      setMessage("registerMessage", "");
+
       const form = new FormData(registerForm);
       const name = String(form.get("name") || "").trim();
       const email = String(form.get("email") || "").trim().toLowerCase();
@@ -272,10 +381,11 @@ document.addEventListener("DOMContentLoaded", function () {
       const password = String(form.get("password") || "");
       const confirmPassword = String(form.get("confirmPassword") || "");
 
+      // Client-side quick checks
       if (!name || !email || password.length < 6) {
         setMessage(
           "registerMessage",
-          "Please complete the required fields. Password must be at least 6 characters."
+          "Please complete all required fields. Password must be at least 6 characters."
         );
         return;
       }
@@ -285,62 +395,159 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
 
-      const users = read(STORAGE.users, []);
-      if (users.some((user) => user.email === email)) {
-        setMessage(
-          "registerMessage",
-          "An account with this email already exists. Please log in."
-        );
+      // Prevent duplicate submissions by disabling button
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Creating Account...";
+      }
+
+      // Send payload to backend API (never storing plain text passwords)
+      const res = await apiRequest("/auth/register", "POST", {
+        name,
+        email,
+        password,
+        department: department || undefined,
+        college: "Skillora Academy"
+      });
+
+      if (!res.ok) {
+        // Re-enable button on error
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = originalBtnText;
+        }
+
+        if (res.status === 409) {
+          setMessage(
+            "registerMessage",
+            "An account with this email address already exists. Please log in."
+          );
+        } else if (res.status === 400 && res.data.errors && res.data.errors.length) {
+          setMessage("registerMessage", res.data.errors[0].message);
+        } else if (res.status === 503) {
+          setMessage(
+            "registerMessage",
+            "Database service is temporarily unavailable. Please verify MySQL is running."
+          );
+        } else if (res.status === 0) {
+          setMessage(
+            "registerMessage",
+            "Cannot connect to Skillora server. Please verify the backend is running on http://localhost:5000."
+          );
+        } else {
+          setMessage(
+            "registerMessage",
+            res.data.message || "Registration failed. Please try again."
+          );
+        }
         return;
       }
 
-      const newUser = { name, email, department, password, bio: "" };
-      users.push(newUser);
-      save(STORAGE.users, users);
-      setCurrentUser({ name, email, department, bio: "" });
+      // Registration successful: save session and redirect
+      const { token, user } = res.data;
+      setSession(token, user);
+      setMessage("registerMessage", "Account created successfully! Redirecting...", true);
       toast("Account created successfully!");
 
-      const redirect = sessionStorage.getItem("ssh_redirect_after_login") || "dashboard.html";
-      sessionStorage.removeItem("ssh_redirect_after_login");
-      location.href = redirect;
+      const redirect = sessionStorage.getItem(SESSION_KEYS.redirect) || "dashboard.html";
+      sessionStorage.removeItem(SESSION_KEYS.redirect);
+      setTimeout(() => {
+        location.href = redirect;
+      }, 400);
     });
   }
 
   // =======================================================
-  // 7. LOGIN WORKFLOW
+  // 7. BACKEND LOGIN INTEGRATION (TASK 2)
   // =======================================================
   const loginForm = document.getElementById("loginForm");
   if (loginForm) {
-    loginForm.addEventListener("submit", (event) => {
+    const submitBtn = loginForm.querySelector("button[type='submit']");
+    const originalBtnText = submitBtn ? submitBtn.textContent : "Log in →";
+
+    // Detect session expired redirect
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get("session") === "expired") {
+      setMessage("loginMessage", "Your session has expired. Please log in again.");
+    }
+
+    loginForm.addEventListener("submit", async (event) => {
       event.preventDefault();
+      setMessage("loginMessage", "");
+
       const email = String(new FormData(loginForm).get("email") || "").trim().toLowerCase();
       const password = String(new FormData(loginForm).get("password") || "");
-      const users = read(STORAGE.users, []);
-      const user = users.find(
-        (item) => item.email === email && item.password === password
-      );
 
-      if (!user) {
-        setMessage(
-          "loginMessage",
-          "Email or password is incorrect. Register first if you are new."
-        );
+      if (!email || !password) {
+        setMessage("loginMessage", "Please enter both your email address and password.");
         return;
       }
 
-      setCurrentUser({
-        name: user.name,
-        email: user.email,
-        department: user.department || "",
-        bio: user.bio || ""
-      });
-      toast("Welcome back!");
+      // Prevent duplicate submissions by disabling button
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Logging in...";
+      }
 
-      const redirect = sessionStorage.getItem("ssh_redirect_after_login") || "dashboard.html";
-      sessionStorage.removeItem("ssh_redirect_after_login");
-      location.href = redirect;
+      // Authenticate against Express backend
+      const res = await apiRequest("/auth/login", "POST", { email, password });
+
+      if (!res.ok) {
+        // Re-enable button on error
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = originalBtnText;
+        }
+
+        if (res.status === 401) {
+          setMessage("loginMessage", "Invalid email or password. Please try again.");
+        } else if (res.status === 503) {
+          setMessage(
+            "loginMessage",
+            "Database service is temporarily unavailable. Please verify MySQL is running."
+          );
+        } else if (res.status === 0) {
+          setMessage(
+            "loginMessage",
+            "Cannot connect to Skillora server. Please verify the backend is running on http://localhost:5000."
+          );
+        } else {
+          setMessage(
+            "loginMessage",
+            res.data.message || "Login failed. Please check your credentials."
+          );
+        }
+        return;
+      }
+
+      // Authentication successful: save JWT token and sanitized profile
+      const { token, user } = res.data;
+      setSession(token, user);
+      setMessage("loginMessage", "Login successful! Redirecting...", true);
+      toast(`Welcome back, ${user.name}!`);
+
+      const redirect = sessionStorage.getItem(SESSION_KEYS.redirect) || "dashboard.html";
+      sessionStorage.removeItem(SESSION_KEYS.redirect);
+      setTimeout(() => {
+        location.href = redirect;
+      }, 400);
     });
   }
+
+  // Password visibility toggle helpers
+  const setupPwToggle = (toggleId, inputId) => {
+    const toggleBtn = document.getElementById(toggleId);
+    const input = document.getElementById(inputId);
+    if (toggleBtn && input) {
+      toggleBtn.addEventListener("click", () => {
+        const isPassword = input.type === "password";
+        input.type = isPassword ? "text" : "password";
+        toggleBtn.setAttribute("aria-label", isPassword ? "Hide password" : "Show password");
+      });
+    }
+  };
+  setupPwToggle("registerPwToggle", "registerPassword");
+  setupPwToggle("loginPwToggle", "loginPassword");
 
   // =======================================================
   // 8. PROFILE WORKFLOW (LOAD & UPDATE)

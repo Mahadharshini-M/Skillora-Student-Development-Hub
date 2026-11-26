@@ -1,0 +1,119 @@
+const mysql = require('mysql2/promise');
+const dotenv = require('dotenv');
+
+dotenv.config();
+
+let pool = null;
+let dbStatus = {
+  connected: false,
+  message: 'Database not initialized',
+  database: process.env.DB_NAME || 'skillora_db',
+  host: process.env.DB_HOST || 'localhost',
+  port: parseInt(process.env.DB_PORT || '3306', 10),
+  lastChecked: null,
+};
+
+/**
+ * Initialize MySQL database and create connection pool
+ */
+async function initDatabase() {
+  const host = process.env.DB_HOST || 'localhost';
+  const port = parseInt(process.env.DB_PORT || '3306', 10);
+  const user = process.env.DB_USER || 'root';
+  const password = process.env.DB_PASSWORD || '';
+  const database = process.env.DB_NAME || 'skillora_db';
+
+  try {
+    // 1. Test basic server connectivity without database
+    const initialConn = await mysql.createConnection({
+      host,
+      port,
+      user,
+      password,
+      connectTimeout: 5000,
+    });
+
+    // 2. Safely create database if it does not exist (never overwrite existing data)
+    await initialConn.query(
+      `CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`
+    );
+    await initialConn.end();
+
+    // 3. Create production-ready connection pool
+    pool = mysql.createPool({
+      host,
+      port,
+      user,
+      password,
+      database,
+      waitForConnections: true,
+      connectionLimit: 10,
+      queueLimit: 0,
+      connectTimeout: 5000,
+    });
+
+    // 4. Create users table for authentication if it doesn't exist
+    const createUsersTableQuery = `
+      CREATE TABLE IF NOT EXISTS users (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(120) NOT NULL,
+        email VARCHAR(191) NOT NULL UNIQUE,
+        password VARCHAR(255) NOT NULL,
+        department VARCHAR(100) DEFAULT 'Information Technology',
+        college VARCHAR(150) DEFAULT 'Skillora Academy',
+        bio TEXT DEFAULT NULL,
+        avatar_initials VARCHAR(10) DEFAULT 'ST',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `;
+
+    await pool.query(createUsersTableQuery);
+
+    dbStatus = {
+      connected: true,
+      message: 'Connected successfully to MySQL',
+      database,
+      host,
+      port,
+      lastChecked: new Date().toISOString(),
+    };
+
+    console.log(`[MySQL] Connected to database "${database}" at ${host}:${port}`);
+    return pool;
+  } catch (error) {
+    dbStatus = {
+      connected: false,
+      message: `MySQL Connection Error: ${error.message}`,
+      database,
+      host,
+      port,
+      lastChecked: new Date().toISOString(),
+      code: error.code || 'UNKNOWN_ERROR',
+    };
+
+    console.warn(`[MySQL Warning] Could not connect to MySQL: ${error.message}`);
+    console.warn(`[MySQL Warning] Backend is running in resilient mode. Database-dependent endpoints will return 503 until MySQL credentials are configured.`);
+    return null;
+  }
+}
+
+/**
+ * Get active connection pool
+ */
+function getPool() {
+  return pool;
+}
+
+/**
+ * Get current database status
+ */
+function getDbStatus() {
+  return { ...dbStatus, lastChecked: new Date().toISOString() };
+}
+
+module.exports = {
+  initDatabase,
+  getPool,
+  getDbStatus,
+};

@@ -1,0 +1,116 @@
+const express = require('express');
+const cors = require('cors');
+const dotenv = require('dotenv');
+const { initDatabase, getDbStatus } = require('./config/db');
+const authRoutes = require('./routes/authRoutes');
+const { notFoundHandler, errorHandler } = require('./middleware/errorMiddleware');
+
+// Load environment variables
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+const NODE_ENV = process.env.NODE_ENV || 'development';
+
+// Middleware: CORS configuration
+const allowedOrigins = [
+  'http://localhost:3000',
+  'http://localhost:5500',
+  'http://127.0.0.1:5500',
+  'http://localhost:5173',
+  process.env.CLIENT_URL,
+].filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps, curl, or Postman)
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.indexOf(origin) !== -1 || allowedOrigins.includes('*')) {
+        return callback(null, true);
+      }
+      return callback(null, true); // Permissive during stage 2 development
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  })
+);
+
+// Middleware: Body Parsers
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+/**
+ * Health Check Endpoint
+ * GET /api/health
+ */
+app.get('/api/health', (req, res) => {
+  const dbStatus = getDbStatus();
+
+  res.status(200).json({
+    status: 'ok',
+    service: 'Skillora - Student Development Hub REST API',
+    environment: NODE_ENV,
+    timestamp: new Date().toISOString(),
+    uptimeSeconds: Math.floor(process.uptime()),
+    database: {
+      connected: dbStatus.connected,
+      name: dbStatus.database,
+      host: dbStatus.host,
+      port: dbStatus.port,
+      message: dbStatus.message,
+    },
+  });
+});
+
+/**
+ * Mount API Routes
+ */
+app.use('/api/auth', authRoutes);
+
+/**
+ * Root Welcome Route
+ */
+app.get('/', (req, res) => {
+  res.json({
+    message: 'Welcome to Skillora API Server',
+    documentation: '/api/health',
+    version: '1.0.0',
+    endpoints: {
+      health: 'GET /api/health',
+      register: 'POST /api/auth/register',
+      login: 'POST /api/auth/login',
+    },
+  });
+});
+
+// Middleware: 404 & Global Error Handling
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+/**
+ * Start Server & Initialize Database
+ */
+async function startServer() {
+  console.log(`[Skillora] Initializing backend services...`);
+  await initDatabase();
+
+  app.listen(PORT, () => {
+    console.log(`=======================================================`);
+    console.log(` 🚀 Skillora Backend Server running on port ${PORT}`);
+    console.log(` 🌐 Environment: ${NODE_ENV}`);
+    console.log(` 🩺 Health Check: http://localhost:${PORT}/api/health`);
+    console.log(` 🔐 Auth Endpoints:`);
+    console.log(`    - POST http://localhost:${PORT}/api/auth/register`);
+    console.log(`    - POST http://localhost:${PORT}/api/auth/login`);
+    console.log(`=======================================================`);
+  });
+}
+
+// Only start the server when executed directly
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = app;
