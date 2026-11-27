@@ -6,6 +6,7 @@ const { initDatabase, getDbStatus } = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const profileRoutes = require('./routes/profileRoutes');
 const skillsRoutes = require('./routes/skillsRoutes');
+const projectsRoutes = require('./routes/projectsRoutes');
 const { notFoundHandler, errorHandler } = require('./middleware/errorMiddleware');
 
 // Load environment variables
@@ -76,6 +77,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api/skills', skillsRoutes);
+app.use('/api/projects', projectsRoutes);
 
 /**
  * Root Welcome Route
@@ -96,6 +98,10 @@ app.get('/', (req, res) => {
       addSkill: 'POST /api/skills',
       updateSkill: 'PUT /api/skills/:id',
       deleteSkill: 'DELETE /api/skills/:id',
+      getProjects: 'GET /api/projects',
+      addProject: 'POST /api/projects',
+      updateProject: 'PUT /api/projects/:id',
+      deleteProject: 'DELETE /api/projects/:id',
     },
   });
 });

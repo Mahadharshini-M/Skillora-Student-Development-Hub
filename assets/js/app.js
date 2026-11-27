@@ -354,20 +354,24 @@ document.addEventListener("DOMContentLoaded", function () {
 
       // Populate projects
       const projList = document.getElementById("publicProjectList");
-      if (projList) {
-        const projects = getProjects();
-        if (projects.length) {
+      const renderPublicProjects = (projects) => {
+        if (!projList) return;
+        if (projects && projects.length) {
           projList.innerHTML = projects.slice(0, 2).map((p) => `
             <article class="public-project-card">
               <div class="project-icon purple-project">📋</div>
               <div class="public-project-content">
                 <span>${escapeHTML(p.status)}</span>
                 <h3>${escapeHTML(p.title)}</h3>
-                <p>${escapeHTML(p.desc || "")}</p>
-                <div class="project-tech">${(p.tech||"").split(",").filter(Boolean).map((t)=>`<span>${escapeHTML(t.trim())}</span>`).join("")}</div>
+                <p>${escapeHTML(p.description || p.desc || "")}</p>
+                <div class="project-tech">${(p.technologies || p.tech || "").split(",").filter(Boolean).map((t)=>`<span>${escapeHTML(t.trim())}</span>`).join("")}</div>
               </div>
             </article>`).join("");
         }
+      };
+
+      if (projList) {
+        renderPublicProjects(getProjects());
       }
 
       // Stats
@@ -378,6 +382,17 @@ document.addEventListener("DOMContentLoaded", function () {
         const setText2 = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val).padStart(2,"0"); };
         setText2("statSkillsCount", sk.length);
         setText2("statProjects", pr.length);
+
+        // Asynchronously sync projects from backend for logged in student
+        if (getToken()) {
+          apiRequest("/projects", "GET").then((res) => {
+            if (res.ok && res.data && res.data.projects) {
+              setProjects(res.data.projects);
+              setText2("statProjects", res.data.projects.length);
+              renderPublicProjects(res.data.projects);
+            }
+          });
+        }
       }
     }
   }
@@ -1253,7 +1268,7 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
   // =======================================================
-  // 12d. PROJECTS CRUD
+  // 12d. PROJECTS CRUD (STAGE 6 BACKEND REST APIS)
   // =======================================================
   const projectsGrid = document.getElementById("projectsGrid");
   const projectsEmpty = document.getElementById("projectsEmpty");
@@ -1265,7 +1280,10 @@ document.addEventListener("DOMContentLoaded", function () {
   const projectTech = document.getElementById("projectTech");
   const projectStatus = document.getElementById("projectStatus");
   const projectLink = document.getElementById("projectLink");
+  const projectLiveUrl = document.getElementById("projectLiveUrl");
+  const projectGithubUrl = document.getElementById("projectGithubUrl");
   const projectFormMsg = document.getElementById("projectFormMsg");
+  const projectSaveBtn = document.getElementById("projectSaveBtn");
   const deleteProjectModal = document.getElementById("deleteProjectModal");
   const deleteProjectName = document.getElementById("deleteProjectName");
   const deleteProjectId = document.getElementById("deleteProjectId");
@@ -1275,11 +1293,13 @@ document.addEventListener("DOMContentLoaded", function () {
     if (project) {
       projectModalTitle.textContent = "Edit Project";
       projectEditId.value = project.id;
-      projectTitle.value = project.title;
-      projectDesc.value = project.desc || "";
-      projectTech.value = project.tech || "";
+      projectTitle.value = project.title || "";
+      projectDesc.value = project.description || project.desc || "";
+      projectTech.value = project.technologies || project.tech || "";
       projectStatus.value = project.status || "Completed";
-      projectLink.value = project.link || "";
+      if (projectLiveUrl) projectLiveUrl.value = project.project_url || project.link || "";
+      if (projectGithubUrl) projectGithubUrl.value = project.github_url || "";
+      if (projectLink) projectLink.value = project.project_url || project.link || "";
     } else {
       projectModalTitle.textContent = "Add Project";
       projectEditId.value = "";
@@ -1287,7 +1307,9 @@ document.addEventListener("DOMContentLoaded", function () {
       projectDesc.value = "";
       projectTech.value = "";
       projectStatus.value = "Completed";
-      projectLink.value = "";
+      if (projectLiveUrl) projectLiveUrl.value = "";
+      if (projectGithubUrl) projectGithubUrl.value = "";
+      if (projectLink) projectLink.value = "";
     }
     if (projectFormMsg) projectFormMsg.textContent = "";
     projectModal.style.display = "flex";
@@ -1318,18 +1340,23 @@ document.addEventListener("DOMContentLoaded", function () {
     if (projectsEmpty) projectsEmpty.style.display = projects.length === 0 ? "block" : "none";
 
     projectsGrid.innerHTML = filtered.map((p) => {
-      const tags = (p.tech || "").split(",").map((t) => t.trim()).filter(Boolean)
+      const techStr = p.technologies || p.tech || "";
+      const tags = techStr.split(",").map((t) => t.trim()).filter(Boolean)
         .map((t) => `<span class="skl-project-tag">${escapeHTML(t)}</span>`).join("");
+      const demoUrl = p.project_url || p.link || "";
+      const gitUrl = p.github_url || "";
+
       return `
-      <div class="skl-project-card">
+      <div class="skl-project-card" data-project-id="${escapeHTML(p.id)}">
         <div class="skl-project-card-top">
           <h3>${escapeHTML(p.title)}</h3>
           <span class="skl-project-status ${statusClass(p.status)}">${escapeHTML(p.status)}</span>
         </div>
-        <p>${escapeHTML(p.desc || "")}</p>
+        <p>${escapeHTML(p.description || p.desc || "")}</p>
         <div class="skl-project-tags">${tags}</div>
         <div class="skl-project-actions">
-          ${p.link ? `<a class="ss-btn secondary small" href="${escapeHTML(p.link)}" target="_blank" rel="noopener">🔗 Link</a>` : ""}
+          ${demoUrl ? `<a class="ss-btn secondary small" href="${escapeHTML(demoUrl)}" target="_blank" rel="noopener">🔗 Demo</a>` : ""}
+          ${gitUrl ? `<a class="ss-btn secondary small" href="${escapeHTML(gitUrl)}" target="_blank" rel="noopener">📂 Code</a>` : ""}
           <button class="ss-btn secondary small" data-edit-project="${escapeHTML(p.id)}">Edit</button>
           <button class="ss-btn danger small" data-delete-project="${escapeHTML(p.id)}" data-project-title="${escapeHTML(p.title)}">Delete</button>
         </div>
@@ -1341,7 +1368,20 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
 
+  // Asynchronously fetch projects from MySQL backend
+  const loadBackendProjects = async () => {
+    if (!getToken()) return;
+    const res = await apiRequest("/projects", "GET");
+    if (res.ok && res.data && res.data.projects) {
+      setProjects(res.data.projects);
+      renderProjects();
+    }
+  };
+
   if (projectsGrid) {
+    renderProjects();
+    loadBackendProjects();
+
     document.getElementById("addProjectBtn")?.addEventListener("click", () => openProjectModal(null));
     document.getElementById("projectModalClose")?.addEventListener("click", closeProjectModal);
     document.getElementById("projectCancelBtn")?.addEventListener("click", closeProjectModal);
@@ -1351,26 +1391,82 @@ document.addEventListener("DOMContentLoaded", function () {
     projectModal?.addEventListener("click", (e) => { if (e.target === projectModal) closeProjectModal(); });
     deleteProjectModal?.addEventListener("click", (e) => { if (e.target === deleteProjectModal) deleteProjectModal.style.display = "none"; });
 
-    document.getElementById("projectSaveBtn")?.addEventListener("click", () => {
+    projectSaveBtn?.addEventListener("click", async () => {
       const title = projectTitle.value.trim();
-      if (!title) { if (projectFormMsg) projectFormMsg.textContent = "Project title is required."; return; }
-      const projects = getProjects();
+      if (!title) {
+        if (projectFormMsg) projectFormMsg.textContent = "Project title is required.";
+        return;
+      }
+
+      const desc = projectDesc.value.trim();
+      const tech = projectTech.value.trim();
+      const status = projectStatus.value;
+      const demoUrl = projectLiveUrl ? projectLiveUrl.value.trim() : (projectLink ? projectLink.value.trim() : "");
+      const gitUrl = projectGithubUrl ? projectGithubUrl.value.trim() : "";
+
+      const originalBtnText = projectSaveBtn.textContent;
+      projectSaveBtn.disabled = true;
+      projectSaveBtn.textContent = "Saving...";
+
       const id = projectEditId.value;
+      const payload = {
+        title,
+        description: desc,
+        technologies: tech,
+        status,
+        project_url: demoUrl || null,
+        github_url: gitUrl || null,
+      };
+
+      const res = id
+        ? await apiRequest(`/projects/${id}`, "PUT", payload)
+        : await apiRequest("/projects", "POST", payload);
+
+      projectSaveBtn.disabled = false;
+      projectSaveBtn.textContent = originalBtnText;
+
+      if (!res.ok) {
+        if (projectFormMsg) {
+          projectFormMsg.textContent = res.data.errors && res.data.errors.length
+            ? res.data.errors[0].message
+            : (res.data.message || "Failed to save project.");
+        }
+        return;
+      }
+
+      const savedProject = res.data.project;
+      const projects = getProjects();
       if (id) {
-        const idx = projects.findIndex((p) => p.id === id);
-        if (idx >= 0) projects[idx] = { ...projects[idx], title, desc: projectDesc.value.trim(), tech: projectTech.value.trim(), status: projectStatus.value, link: projectLink.value.trim() };
+        const idx = projects.findIndex(p => String(p.id) === String(id));
+        if (idx !== -1) projects[idx] = savedProject;
       } else {
-        projects.push({ id: `${Date.now()}-${Math.random().toString(16).slice(2,6)}`, title, desc: projectDesc.value.trim(), tech: projectTech.value.trim(), status: projectStatus.value, link: projectLink.value.trim() });
+        projects.unshift(savedProject);
       }
       setProjects(projects);
+
       closeProjectModal();
       renderProjects();
-      toast(id ? "Project updated." : "Project added.");
+      toast(id ? "Project updated successfully." : "Project added successfully.");
     });
 
-    document.getElementById("deleteProjectConfirm")?.addEventListener("click", () => {
+    document.getElementById("deleteProjectConfirm")?.addEventListener("click", async () => {
       const id = deleteProjectId?.value;
-      if (id) { setProjects(getProjects().filter((p) => p.id !== id)); renderProjects(); toast("Project deleted."); }
+      if (!id) return;
+
+      const confirmBtn = document.getElementById("deleteProjectConfirm");
+      if (confirmBtn) confirmBtn.disabled = true;
+
+      const res = await apiRequest(`/projects/${id}`, "DELETE");
+      if (confirmBtn) confirmBtn.disabled = false;
+
+      if (!res.ok) {
+        toast(res.data.message || "Failed to delete project.");
+        return;
+      }
+
+      setProjects(getProjects().filter((p) => String(p.id) !== String(id)));
+      renderProjects();
+      toast("Project deleted successfully.");
       if (deleteProjectModal) deleteProjectModal.style.display = "none";
     });
 
@@ -1378,7 +1474,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const editBtn = e.target.closest("[data-edit-project]");
       const delBtn = e.target.closest("[data-delete-project]");
       if (editBtn) {
-        const p = getProjects().find((p) => p.id === editBtn.dataset.editProject);
+        const p = getProjects().find((p) => String(p.id) === String(editBtn.dataset.editProject));
         if (p) openProjectModal(p);
       }
       if (delBtn) {
@@ -1397,8 +1493,6 @@ document.addEventListener("DOMContentLoaded", function () {
         renderProjects();
       });
     });
-
-    renderProjects();
   }
 
   // =======================================================

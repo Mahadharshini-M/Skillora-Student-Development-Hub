@@ -97,6 +97,26 @@ async function initDatabase() {
 
     await pool.query(createSkillsTableQuery);
 
+    // 7. Create projects table for Student Projects Management (Stage 6)
+    const createProjectsTableQuery = `
+      CREATE TABLE IF NOT EXISTS projects (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        title VARCHAR(150) NOT NULL,
+        description TEXT DEFAULT NULL,
+        technologies VARCHAR(255) DEFAULT NULL,
+        project_url VARCHAR(255) DEFAULT NULL,
+        github_url VARCHAR(255) DEFAULT NULL,
+        status ENUM('In Progress', 'Completed', 'Planned') DEFAULT 'In Progress',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_projects_user_id (user_id),
+        CONSTRAINT fk_projects_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `;
+
+    await pool.query(createProjectsTableQuery);
+
     dbStatus = {
       connected: true,
       message: 'Connected successfully to MySQL',

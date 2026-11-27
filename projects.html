@@ -118,9 +118,14 @@
           </select>
         </div>
         <div class="ss-field">
-          <label for="projectLink">Project link (optional)</label>
-          <input id="projectLink" type="url" placeholder="https://github.com/...">
+          <label for="projectLiveUrl">Live demo URL (optional)</label>
+          <input id="projectLiveUrl" type="url" placeholder="https://example.com/demo">
         </div>
+        <div class="ss-field">
+          <label for="projectGithubUrl">GitHub repository URL (optional)</label>
+          <input id="projectGithubUrl" type="url" placeholder="https://github.com/username/project">
+        </div>
+        <input type="hidden" id="projectLink">
         <p class="ss-form-message" id="projectFormMsg" aria-live="polite"></p>
         <div style="display:flex;gap:10px">
           <button class="ss-btn" id="projectSaveBtn" style="flex:1;justify-content:center">Save Project</button>
