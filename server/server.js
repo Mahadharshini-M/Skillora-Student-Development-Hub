@@ -1,8 +1,10 @@
 const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
+const path = require('path');
 const { initDatabase, getDbStatus } = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
+const profileRoutes = require('./routes/profileRoutes');
 const { notFoundHandler, errorHandler } = require('./middleware/errorMiddleware');
 
 // Load environment variables
@@ -41,6 +43,9 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Serve static uploads (such as avatars)
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
 /**
  * Health Check Endpoint
  * GET /api/health
@@ -68,6 +73,7 @@ app.get('/api/health', (req, res) => {
  * Mount API Routes
  */
 app.use('/api/auth', authRoutes);
+app.use('/api/profile', profileRoutes);
 
 /**
  * Root Welcome Route
@@ -81,6 +87,9 @@ app.get('/', (req, res) => {
       health: 'GET /api/health',
       register: 'POST /api/auth/register',
       login: 'POST /api/auth/login',
+      getProfile: 'GET /api/profile',
+      updateProfile: 'PUT /api/profile',
+      updateAvatar: 'POST /api/profile/avatar',
     },
   });
 });

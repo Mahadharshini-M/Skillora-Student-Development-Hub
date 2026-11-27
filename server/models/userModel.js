@@ -31,9 +31,61 @@ class UserModel {
       throw new Error('Database connection is not available');
     }
 
-    const query = 'SELECT id, name, email, department, college, bio, avatar_initials, created_at, updated_at FROM users WHERE id = ? LIMIT 1';
+    const query = 'SELECT id, name, email, department, college, bio, avatar_initials, profile_picture, created_at, updated_at FROM users WHERE id = ? LIMIT 1';
     const [rows] = await pool.query(query, [id]);
     return rows.length > 0 ? rows[0] : null;
+  }
+
+  /**
+   * Update student profile information
+   * @param {number} id
+   * @param {object} profileData
+   * @param {string} profileData.name
+   * @param {string} [profileData.department]
+   * @param {string} [profileData.college]
+   * @param {string} [profileData.bio]
+   * @param {string} [profileData.avatarInitials]
+   * @returns {Promise<object>} Updated user record
+   */
+  static async updateProfile(id, { name, department, college, bio, avatarInitials }) {
+    const pool = getPool();
+    if (!pool) {
+      throw new Error('Database connection is not available');
+    }
+
+    const cleanName = name.trim();
+    const userDept = department !== undefined ? department.trim() : 'Information Technology';
+    const userCollege = college !== undefined ? college.trim() : 'Skillora Academy';
+    const userBio = bio !== undefined ? bio.trim() : null;
+    const initials = avatarInitials || cleanName.split(/\s+/).slice(0, 2).map(n => n[0] || '').join('').toUpperCase() || 'ST';
+
+    const updateQuery = `
+      UPDATE users
+      SET name = ?, department = ?, college = ?, bio = ?, avatar_initials = ?
+      WHERE id = ?
+    `;
+
+    await pool.query(updateQuery, [cleanName, userDept, userCollege, userBio, initials, id]);
+
+    return this.findById(id);
+  }
+
+  /**
+   * Update student profile picture
+   * @param {number} id
+   * @param {string} profilePictureUrl
+   * @returns {Promise<object>} Updated user record
+   */
+  static async updateAvatar(id, profilePictureUrl) {
+    const pool = getPool();
+    if (!pool) {
+      throw new Error('Database connection is not available');
+    }
+
+    const updateQuery = 'UPDATE users SET profile_picture = ? WHERE id = ?';
+    await pool.query(updateQuery, [profilePictureUrl, id]);
+
+    return this.findById(id);
   }
 
   /**

@@ -1,4 +1,4 @@
-# Skillora Backend API (Stage 3: Full-Stack Authentication Integration)
+# Skillora Backend API (Stage 4: Student Profile Management)
 
 Node.js + Express + MySQL backend service for **Skillora – Learn, Practice, Grow (Student Development Hub)**.
 
@@ -13,24 +13,29 @@ Student-Skill-Hub/
 │   │   ├── style.css
 │   │   └── skillora.css
 │   └── js/
-│       └── app.js              # Frontend client with backend API integration
+│       └── app.js              # Frontend client with full profile & auth integration
 ├── docs/                       # Project documentation
-├── index.html, *.html          # Frontend web pages
+├── index.html, profile.html... # Frontend web pages
 └── server/                     # Backend API Service
     ├── config/
-    │   └── db.js               # MySQL pool & schema initialization
+    │   └── db.js               # MySQL pool & schema initialization with migrations
     ├── controllers/
-    │   └── authController.js   # Registration, login, session & logout controllers
+    │   ├── authController.js   # Registration, login, session & logout controllers
+    │   └── profileController.js# View & update profile, avatar upload controllers
     ├── middleware/
     │   ├── authMiddleware.js   # JWT authentication & session verification
-    │   └── errorMiddleware.js  # 404 & global error handling
+    │   ├── errorMiddleware.js  # 404 & global error handling
+    │   └── uploadMiddleware.js # Multer file upload & image validation
     ├── models/
-    │   └── userModel.js        # User database operations
+    │   └── userModel.js        # User database operations & profile queries
     ├── routes/
-    │   └── authRoutes.js       # Authentication route definitions
+    │   ├── authRoutes.js       # Authentication route definitions
+    │   └── profileRoutes.js    # Student profile route definitions
+    ├── uploads/
+    │   └── avatars/            # Uploaded student avatar images (Git-ignored)
     ├── .env                    # Environment variables (private)
     ├── .env.example            # Environment variables template
-    ├── .gitignore              # Ignores node_modules, .env, and logs
+    ├── .gitignore              # Ignores node_modules, .env, uploads, and logs
     ├── package.json            # Node dependencies and scripts
     ├── README.md               # Backend documentation
     └── server.js               # Application entry point
@@ -45,6 +50,7 @@ Student-Skill-Hub/
 - **Database:** MySQL with `mysql2/promise` connection pooling
 - **Authentication:** JSON Web Tokens (`jsonwebtoken`)
 - **Password Security:** `bcrypt` (12 salt rounds)
+- **File Uploads:** `multer` (multipart/form-data with mime/size validation)
 - **Validation:** `express-validator`
 - **Environment:** `dotenv`
 - **Cross-Origin:** `cors`
@@ -168,27 +174,65 @@ npm start
   }
   ```
 
-### 4. Session Verification & Current Student Profile
-- **Route:** `GET /api/auth/me`
+### 4. View Student Profile (Stage 4)
+- **Route:** `GET /api/profile`
 - **Headers:** `Authorization: Bearer <token>`
 - **Success Response (200 OK):**
   ```json
   {
     "success": true,
-    "user": {
+    "profile": {
       "id": 1,
       "name": "Aarav Sharma",
       "email": "aarav@skillora.edu",
       "department": "Computer Science",
       "college": "Skillora Engineering College",
-      "bio": null,
+      "bio": "Building full-stack projects.",
       "avatar_initials": "AS",
-      "created_at": "2026-11-26T07:11:00.000Z"
+      "profile_picture": "/uploads/avatars/avatar-student-1-1795781335.png",
+      "created_at": "2026-11-27T12:00:00.000Z",
+      "updated_at": "2026-11-27T12:10:00.000Z"
     }
   }
   ```
 
-### 5. Student Logout
+### 5. Update Student Profile (Stage 4)
+- **Route:** `PUT /api/profile`
+- **Headers:** `Authorization: Bearer <token>`, `Content-Type: application/json`
+- **Payload:**
+  ```json
+  {
+    "name": "Aarav K. Sharma",
+    "department": "Artificial Intelligence",
+    "college": "Skillora Institute of Advanced Studies",
+    "bio": "Focused on NLP and intelligent systems."
+  }
+  ```
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "message": "Student profile updated successfully!",
+    "profile": { ... }
+  }
+  ```
+
+### 6. Upload or Update Profile Picture (Stage 4)
+- **Route:** `POST /api/profile/avatar`
+- **Headers:** `Authorization: Bearer <token>`
+- **Body (Multipart):** `avatar` = `image/png` or `image/jpeg` (max 5 MB)
+- **Or Body (JSON):** `{ "avatarUrl": "https://..." }`
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "message": "Profile picture updated successfully!",
+    "profile_picture": "/uploads/avatars/avatar-student-1-1795781335.png",
+    "profile": { ... }
+  }
+  ```
+
+### 7. Student Logout
 - **Route:** `POST /api/auth/logout`
 - **Success Response (200 OK):**
   ```json
@@ -202,8 +246,10 @@ npm start
 
 ## 🔒 Security Architecture
 
-1. **Passwords:** Stored as salted bcrypt hashes (12 rounds). Plaintext passwords and hashes are never returned in responses.
-2. **Session Security:** Standard Bearer token authentication with signed JWTs. Tokens are kept in `sessionStorage` (cleared on browser/tab exit). Passwords and sensitive data are never stored in browser storage.
-3. **Data Isolation:** `GET /api/auth/me` extracts student identity strictly from cryptographic server signatures (`req.user.id`), preventing students from accessing or modifying another student's data.
-4. **Input Sanitization:** Emails normalized, names trimmed, lengths validated via `express-validator`.
-5. **Resilience:** The server provides health checks even if MySQL is offline. Database-dependent routes return a clean `503 Service Unavailable` with guidance.
+1. **Authentication Enforcement:** All private profile endpoints (`GET /api/profile`, `PUT /api/profile`, `POST /api/profile/avatar`) strictly require a valid JWT token in `Authorization: Bearer <token>`.
+2. **Student Identity Isolation:** Profile retrieval, updates, and file uploads extract student identity strictly from `req.user.id` verified by server token cryptography. Frontend input IDs are never trusted for identity.
+3. **Upload Security:**
+   - Supported MIME types strictly restricted to `image/jpeg`, `image/png`, `image/webp`, and `image/gif`.
+   - File size enforced at 5 MB maximum.
+   - Unique generated filenames prevent file collision and overwriting.
+4. **Data Protection:** Passwords and hashes are never returned by profile APIs or saved in client-side storage.

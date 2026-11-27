@@ -50,10 +50,20 @@
 
   <section class="ss-card">
     <div class="ss-profile-top">
-      <div class="ss-profile-avatar" id="profileAvatar">S</div>
-      <div>
-        <h2 id="profileHeading" style="margin:0;color:var(--skl-dark)">Student profile</h2>
-        <p id="profileEmailText" class="ss-subtitle" style="margin-top:5px">Update your details below.</p>
+      <div style="position:relative">
+        <div class="ss-profile-avatar" id="profileAvatar" style="overflow:hidden;cursor:pointer;position:relative" title="Click to upload profile picture">S</div>
+      </div>
+      <div style="flex:1">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div>
+            <h2 id="profileHeading" style="margin:0;color:var(--skl-dark)">Student profile</h2>
+            <p id="profileEmailText" class="ss-subtitle" style="margin-top:5px">Update your details below.</p>
+          </div>
+          <div>
+            <input type="file" id="avatarFileInput" accept="image/jpeg,image/png,image/webp,image/gif" style="display:none">
+            <button type="button" class="ss-btn secondary small" id="uploadAvatarBtn">📷 Change Photo</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -64,11 +74,15 @@
       </div>
       <div class="ss-field">
         <label for="profileEmail">Email address</label>
-        <input id="profileEmail" name="email" type="email" required>
+        <input id="profileEmail" name="email" type="email" readonly style="background:#f9fafb;cursor:not-allowed" title="Email address cannot be changed">
       </div>
       <div class="ss-field">
         <label for="profileDepartment">Course / Department</label>
         <input id="profileDepartment" name="department" maxlength="100" placeholder="e.g. Computer Science">
+      </div>
+      <div class="ss-field">
+        <label for="profileCollege">College / Institution</label>
+        <input id="profileCollege" name="college" maxlength="150" placeholder="e.g. Skillora Engineering College">
       </div>
       <div class="ss-field">
         <label for="profileBio">About me (optional)</label>
@@ -76,7 +90,7 @@
       </div>
       <p class="ss-form-message" id="profileMessage" aria-live="polite"></p>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <button class="ss-btn" type="submit">Save profile</button>
+        <button class="ss-btn" type="submit" id="saveProfileBtn">Save profile</button>
         <a class="ss-btn secondary" href="resume.html">📄 Manage Resume</a>
       </div>
     </form>

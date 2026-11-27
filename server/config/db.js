@@ -52,7 +52,7 @@ async function initDatabase() {
       connectTimeout: 5000,
     });
 
-    // 4. Create users table for authentication if it doesn't exist
+    // 4. Create users table for authentication and profile management if it doesn't exist
     const createUsersTableQuery = `
       CREATE TABLE IF NOT EXISTS users (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -63,12 +63,20 @@ async function initDatabase() {
         college VARCHAR(150) DEFAULT 'Skillora Academy',
         bio TEXT DEFAULT NULL,
         avatar_initials VARCHAR(10) DEFAULT 'ST',
+        profile_picture VARCHAR(255) DEFAULT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `;
 
     await pool.query(createUsersTableQuery);
+
+    // 5. Ensure profile_picture column exists on existing tables (backward-compatible migration)
+    const [columns] = await pool.query("SHOW COLUMNS FROM users LIKE 'profile_picture'");
+    if (columns.length === 0) {
+      await pool.query("ALTER TABLE users ADD COLUMN profile_picture VARCHAR(255) DEFAULT NULL AFTER avatar_initials");
+      console.log('[MySQL] Added profile_picture column to users table');
+    }
 
     dbStatus = {
       connected: true,

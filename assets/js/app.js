@@ -155,6 +155,22 @@ document.addEventListener("DOMContentLoaded", function () {
       .join("")
       .toUpperCase() || "ST";
 
+  /**
+   * Render avatar either with uploaded image or student initials
+   */
+  const renderAvatar = (element, user) => {
+    if (!element) return;
+    const userInitials = initials(user ? user.name : "Student");
+    if (user && user.profile_picture) {
+      const src = user.profile_picture.startsWith("http") || user.profile_picture.startsWith("data:")
+        ? user.profile_picture
+        : `${API_BASE_URL.replace(/\/api\/?$/, "")}${user.profile_picture}`;
+      element.innerHTML = `<img src="${src}" alt="${escapeHTML(user.name || "Student")}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;">`;
+    } else {
+      element.textContent = userInitials;
+    }
+  };
+
   let toastTimer;
   function toast(message) {
     const element = document.getElementById("ssToast");
@@ -217,6 +233,10 @@ document.addEventListener("DOMContentLoaded", function () {
         if (dashboardName && data.user.name) {
           dashboardName.textContent = data.user.name.split(" ")[0] || "Student";
         }
+        const topbarAvatar = document.querySelector(".dashboard-topbar .topbar-avatar");
+        if (topbarAvatar) renderAvatar(topbarAvatar, data.user);
+        const sidebarAvatar = document.querySelector(".sidebar-profile .sidebar-avatar");
+        if (sidebarAvatar) renderAvatar(sidebarAvatar, data.user);
       }
     });
   }
@@ -276,7 +296,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const sidebarAvatar = document.querySelector(".sidebar-profile .sidebar-avatar");
     if (sidebarAvatar) {
-      sidebarAvatar.textContent = userInitials;
+      renderAvatar(sidebarAvatar, signedIn);
     }
 
     const sidebarName = document.querySelector(".sidebar-profile strong");
@@ -291,7 +311,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const topbarAvatar = document.querySelector(".dashboard-topbar .topbar-avatar");
     if (topbarAvatar) {
-      topbarAvatar.textContent = userInitials;
+      renderAvatar(topbarAvatar, signedIn);
     }
 
     const certHeroStudentName = document.getElementById("certHeroName");
@@ -550,86 +570,171 @@ document.addEventListener("DOMContentLoaded", function () {
   setupPwToggle("loginPwToggle", "loginPassword");
 
   // =======================================================
-  // 8. PROFILE WORKFLOW (LOAD & UPDATE)
+  // 8. STUDENT PROFILE MANAGEMENT WORKFLOW (STAGE 4)
   // =======================================================
   const profileForm = document.getElementById("profileForm");
   if (profileForm) {
     const user = currentUser();
-    const users = read(STORAGE.users, []);
-    const fullUser = users.find((item) => user && item.email === user.email) || user || {};
+    const saveBtn = document.getElementById("saveProfileBtn");
+    const originalSaveText = saveBtn ? saveBtn.textContent : "Save profile";
 
-    ["name", "email", "department", "bio"].forEach((field) => {
-      const input = document.getElementById("profile" + field[0].toUpperCase() + field.slice(1));
-      if (input) input.value = fullUser[field] || "";
-    });
+    const refreshProfileHeader = (data) => {
+      const student = data || currentUser() || {};
+      const name = student.name || "Student";
+      const heading = document.getElementById("profileHeading");
+      const emailText = document.getElementById("profileEmailText");
+      const avatarEl = document.getElementById("profileAvatar");
 
-    const heading = document.getElementById("profileHeading");
-    const emailText = document.getElementById("profileEmailText");
-    const avatar = document.getElementById("profileAvatar");
-
-    const refreshProfileHeader = () => {
-      const name = document.getElementById("profileName")?.value || "Student";
       if (heading) heading.textContent = name;
-      if (emailText) {
-        emailText.textContent = document.getElementById("profileEmail")?.value || "Update your details below.";
-      }
-      if (avatar) avatar.textContent = initials(name);
+      if (emailText) emailText.textContent = student.email || "Update your details below.";
+      if (avatarEl) renderAvatar(avatarEl, student);
     };
 
-    refreshProfileHeader();
-    profileForm.addEventListener("input", refreshProfileHeader);
+    // 1. Fetch latest profile from MySQL backend
+    const loadBackendProfile = async () => {
+      if (!getToken()) return;
+      const res = await apiRequest("/profile", "GET");
+      if (res.ok && res.data && res.data.profile) {
+        const student = res.data.profile;
+        setSession(getToken(), student);
 
-    profileForm.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const form = new FormData(profileForm);
-      const updated = {
-        name: String(form.get("name") || "").trim(),
-        email: String(form.get("email") || "").trim().toLowerCase(),
-        department: String(form.get("department") || "").trim(),
-        bio: String(form.get("bio") || "").trim()
-      };
+        const nameInput = document.getElementById("profileName");
+        const emailInput = document.getElementById("profileEmail");
+        const deptInput = document.getElementById("profileDepartment");
+        const collegeInput = document.getElementById("profileCollege");
+        const bioInput = document.getElementById("profileBio");
 
-      if (!updated.name || !updated.email) {
-        setMessage("profileMessage", "Name and email are required.");
-        return;
+        if (nameInput) nameInput.value = student.name || "";
+        if (emailInput) emailInput.value = student.email || "";
+        if (deptInput) deptInput.value = student.department || "";
+        if (collegeInput) collegeInput.value = student.college || "";
+        if (bioInput) bioInput.value = student.bio || "";
+
+        refreshProfileHeader(student);
       }
+    };
 
-      const storedUsers = read(STORAGE.users, []);
-      const emailInUse = storedUsers.some(
-        (item) => item.email === updated.email && item.email !== (user && user.email)
-      );
+    refreshProfileHeader(user);
+    loadBackendProfile();
 
-      if (emailInUse) {
-        setMessage("profileMessage", "That email address is already used by another account.");
-        return;
-      }
-
-      const oldEmail = user && user.email;
-      const index = storedUsers.findIndex((item) => item.email === oldEmail);
-      if (index >= 0) {
-        storedUsers[index] = { ...storedUsers[index], ...updated };
-      } else {
-        storedUsers.push(updated);
-      }
-
-      save(STORAGE.users, storedUsers);
-      setCurrentUser(updated);
-
-      if (oldEmail && oldEmail !== updated.email) {
-        const oldSkillKey = `${STORAGE.skills}_${oldEmail}`;
-        const oldGoalKey = `${STORAGE.goals}_${oldEmail}`;
-        const oldSkills = localStorage.getItem(oldSkillKey);
-        const oldGoals = localStorage.getItem(oldGoalKey);
-        if (oldSkills) localStorage.setItem(`${STORAGE.skills}_${updated.email}`, oldSkills);
-        if (oldGoals) localStorage.setItem(`${STORAGE.goals}_${updated.email}`, oldGoals);
-        localStorage.removeItem(oldSkillKey);
-        localStorage.removeItem(oldGoalKey);
-      }
-
-      refreshProfileHeader();
-      setMessage("profileMessage", "Profile saved successfully.", true);
-      toast("Profile updated.");
+    profileForm.addEventListener("input", () => {
+      const name = document.getElementById("profileName")?.value || "Student";
+      const heading = document.getElementById("profileHeading");
+      if (heading) heading.textContent = name;
     });
+
+    // 2. Submit updated profile to PUT /api/profile
+    profileForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      setMessage("profileMessage", "");
+
+      const name = String(document.getElementById("profileName")?.value || "").trim();
+      const department = String(document.getElementById("profileDepartment")?.value || "").trim();
+      const college = String(document.getElementById("profileCollege")?.value || "").trim();
+      const bio = String(document.getElementById("profileBio")?.value || "").trim();
+
+      if (!name) {
+        setMessage("profileMessage", "Full name is required.");
+        return;
+      }
+
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving...";
+      }
+
+      const res = await apiRequest("/profile", "PUT", {
+        name,
+        department,
+        college,
+        bio
+      });
+
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = originalSaveText;
+      }
+
+      if (!res.ok) {
+        if (res.status === 400 && res.data.errors && res.data.errors.length) {
+          setMessage("profileMessage", res.data.errors[0].message);
+        } else if (res.status === 503) {
+          setMessage("profileMessage", "Database service is temporarily unavailable. Please try again shortly.");
+        } else {
+          setMessage("profileMessage", res.data.message || "Failed to update profile. Please try again.");
+        }
+        return;
+      }
+
+      const updatedProfile = res.data.profile;
+      setSession(getToken(), updatedProfile);
+      refreshProfileHeader(updatedProfile);
+      setMessage("profileMessage", "Profile saved successfully to database!", true);
+      toast("Profile updated successfully.");
+    });
+
+    // 3. Avatar Upload & Preview Integration
+    const uploadAvatarBtn = document.getElementById("uploadAvatarBtn");
+    const avatarFileInput = document.getElementById("avatarFileInput");
+    const profileAvatar = document.getElementById("profileAvatar");
+
+    if (uploadAvatarBtn && avatarFileInput) {
+      uploadAvatarBtn.addEventListener("click", () => avatarFileInput.click());
+    }
+    if (profileAvatar && avatarFileInput) {
+      profileAvatar.addEventListener("click", () => avatarFileInput.click());
+    }
+
+    if (avatarFileInput) {
+      avatarFileInput.addEventListener("change", async (event) => {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+
+        // Validate image file type
+        const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+        if (!allowedTypes.includes(file.type)) {
+          setMessage("profileMessage", "Only JPEG, PNG, WebP, or GIF image files are allowed.");
+          return;
+        }
+
+        // Validate file size limit (5 MB)
+        if (file.size > 5 * 1024 * 1024) {
+          setMessage("profileMessage", "Image file size exceeds maximum limit of 5 MB.");
+          return;
+        }
+
+        setMessage("profileMessage", "Uploading profile picture...");
+
+        const formData = new FormData();
+        formData.append("avatar", file);
+
+        try {
+          const token = getToken();
+          const response = await fetch(`${API_BASE_URL}/profile/avatar`, {
+            method: "POST",
+            headers: token ? { "Authorization": `Bearer ${token}` } : {},
+            body: formData
+          });
+
+          const data = await response.json().catch(() => ({}));
+
+          if (!response.ok) {
+            setMessage("profileMessage", data.message || "Avatar upload failed.");
+            return;
+          }
+
+          // Persisted avatar returned from MySQL
+          const updatedUser = data.profile;
+          setSession(getToken(), updatedUser);
+          refreshProfileHeader(updatedUser);
+          setMessage("profileMessage", "Profile picture updated successfully!", true);
+          toast("Profile picture updated.");
+        } catch (err) {
+          console.error("Avatar upload network error:", err);
+          setMessage("profileMessage", "Network error during avatar upload.");
+        }
+      });
+    }
   }
 
   // =======================================================
