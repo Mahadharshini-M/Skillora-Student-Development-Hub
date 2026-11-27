@@ -137,7 +137,7 @@
 
             <div class="topbar-actions">
 
-                <a href="#" class="view-profile-btn">
+                <a href="#" class="view-profile-btn" id="addCertTopbarBtn">
                     + Add Certificate
                 </a>
 
@@ -223,7 +223,7 @@
                 </div>
 
                 <div>
-                    <strong>05</strong>
+                    <strong id="certStatTotal">00</strong>
                     <span>Total Certificates</span>
                 </div>
 
@@ -237,7 +237,7 @@
                 </div>
 
                 <div>
-                    <strong>05</strong>
+                    <strong id="certStatVerified">00</strong>
                     <span>Verified</span>
                 </div>
 
@@ -251,7 +251,7 @@
                 </div>
 
                 <div>
-                    <strong>03</strong>
+                    <strong id="certStatCourses">00</strong>
                     <span>Course Certificates</span>
                 </div>
 
@@ -265,7 +265,7 @@
                 </div>
 
                 <div>
-                    <strong>02</strong>
+                    <strong id="certStatEvents">00</strong>
                     <span>Events & Hackathons</span>
                 </div>
 
@@ -319,7 +319,7 @@
 
 
 
-            <div class="certificate-grid">
+            <div class="certificate-grid" id="certificateGrid">
 
 
                 <!-- =================================================
@@ -695,9 +695,7 @@
 
             <div class="summary-stat">
 
-                <strong>
-                    5
-                </strong>
+                <strong id="certSummaryCount">0</strong>
 
                 <span>
                     Learning Credentials
@@ -716,6 +714,69 @@
             <div><span>Privacy</span><span>Help Center</span></div>
         </footer>
     </main>
+
+  <!-- ADD / EDIT CERTIFICATE MODAL -->
+  <div class="skl-modal-overlay" id="certModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="certModalTitle">
+    <div class="skl-modal">
+      <div class="skl-modal-header">
+        <h3 id="certModalTitle">Add Certificate</h3>
+        <button class="skl-modal-close" id="certModalClose" aria-label="Close">✕</button>
+      </div>
+      <div class="skl-modal-body">
+        <input type="hidden" id="certEditId">
+        <div class="ss-field">
+          <label for="certTitle">Certificate Title *</label>
+          <input id="certTitle" placeholder="e.g. Generative AI Mastermind" maxlength="150" required>
+        </div>
+        <div class="ss-field">
+          <label for="certIssuer">Issuing Organization *</label>
+          <input id="certIssuer" placeholder="e.g. INTOPZ, Coursera, AWS" maxlength="150" required>
+        </div>
+        <div class="ss-field">
+          <label for="certDate">Issue Date *</label>
+          <input id="certDate" placeholder="e.g. 2026-08-13 or August 2026" maxlength="50" required>
+        </div>
+        <div class="ss-field">
+          <label for="certCredentialId">Credential ID (optional)</label>
+          <input id="certCredentialId" placeholder="e.g. INTPZ-2026-9812" maxlength="100">
+        </div>
+        <div class="ss-field">
+          <label for="certCredentialUrl">Verification / Credential URL (optional)</label>
+          <input id="certCredentialUrl" type="url" placeholder="https://example.com/verify/...">
+        </div>
+        <div class="ss-field">
+          <label for="certFileInput">Upload Certificate Document (PDF or Image, max 5 MB)</label>
+          <input id="certFileInput" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp">
+          <small id="certCurrentFile" style="display:none;color:var(--skl-muted);margin-top:4px"></small>
+        </div>
+        <p class="ss-form-message" id="certFormMsg" aria-live="polite"></p>
+        <div style="display:flex;gap:10px">
+          <button class="ss-btn" id="certSaveBtn" style="flex:1;justify-content:center">Save Certificate</button>
+          <button class="ss-btn secondary" id="certCancelBtn">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIRM DELETE CERTIFICATE MODAL -->
+  <div class="skl-modal-overlay" id="deleteCertModal" style="display:none" role="dialog" aria-modal="true">
+    <div class="skl-modal" style="max-width:400px">
+      <div class="skl-modal-header">
+        <h3>Delete Certificate</h3>
+        <button class="skl-modal-close" id="deleteCertClose" aria-label="Close">✕</button>
+      </div>
+      <div class="skl-modal-body" style="text-align:center">
+        <div style="font-size:2.5rem;margin-bottom:12px">🗑️</div>
+        <p style="color:var(--skl-muted);font-size:0.95rem">Are you sure you want to delete <strong id="deleteCertName"></strong>? This cannot be undone.</p>
+        <input type="hidden" id="deleteCertId">
+        <div style="display:flex;gap:10px;margin-top:20px">
+          <button class="ss-btn danger" id="deleteCertConfirm" style="flex:1;justify-content:center">Yes, delete</button>
+          <button class="ss-btn secondary" id="deleteCertCancel" style="flex:1;justify-content:center">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
 <div class="ss-toast" id="ssToast" role="status" aria-live="polite"></div>
 </body>
 

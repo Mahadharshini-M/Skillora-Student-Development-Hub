@@ -2,16 +2,21 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 
-// Ensure avatar upload directory exists
-const uploadDir = path.join(__dirname, '../uploads/avatars');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
+// Ensure avatar and certificate upload directories exist
+const avatarUploadDir = path.join(__dirname, '../uploads/avatars');
+if (!fs.existsSync(avatarUploadDir)) {
+  fs.mkdirSync(avatarUploadDir, { recursive: true });
 }
 
-// Storage configuration
-const storage = multer.diskStorage({
+const certUploadDir = path.join(__dirname, '../uploads/certificates');
+if (!fs.existsSync(certUploadDir)) {
+  fs.mkdirSync(certUploadDir, { recursive: true });
+}
+
+// Storage configuration for avatars
+const avatarStorage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, uploadDir);
+    cb(null, avatarUploadDir);
   },
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
@@ -21,12 +26,11 @@ const storage = multer.diskStorage({
   },
 });
 
-// Allowed MIME types
-const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+// Allowed MIME types for avatars
+const allowedAvatarMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
-// File filter validation
-const fileFilter = (req, file, cb) => {
-  if (allowedMimes.includes(file.mimetype)) {
+const avatarFileFilter = (req, file, cb) => {
+  if (allowedAvatarMimes.includes(file.mimetype)) {
     cb(null, true);
   } else {
     const error = new Error('Invalid file type. Only JPEG, PNG, WebP, and GIF images are allowed.');
@@ -35,10 +39,9 @@ const fileFilter = (req, file, cb) => {
   }
 };
 
-// 5 MB maximum file size
-const upload = multer({
-  storage,
-  fileFilter,
+const avatarUpload = multer({
+  storage: avatarStorage,
+  fileFilter: avatarFileFilter,
   limits: {
     fileSize: 5 * 1024 * 1024,
   },
@@ -48,13 +51,12 @@ const upload = multer({
  * Avatar upload middleware with error trapping
  */
 function handleAvatarUpload(req, res, next) {
-  // If Content-Type is application/json (e.g. data URL or URL string), pass through
   const contentType = req.headers['content-type'] || '';
   if (contentType.includes('application/json')) {
     return next();
   }
 
-  const singleUpload = upload.single('avatar');
+  const singleUpload = avatarUpload.single('avatar');
   singleUpload(req, res, err => {
     if (err instanceof multer.MulterError) {
       if (err.code === 'LIMIT_FILE_SIZE') {
@@ -77,6 +79,97 @@ function handleAvatarUpload(req, res, next) {
   });
 }
 
+// Storage configuration for certificates
+const certStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, certUploadDir);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const studentId = req.user && req.user.id ? req.user.id : 'unknown';
+    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
+    cb(null, `cert-student-${studentId}-${uniqueSuffix}${ext}`);
+  },
+});
+
+// Allowed MIME types for certificates: PDF, JPG, JPEG, PNG, WebP
+const allowedCertMimes = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+];
+
+const certFileFilter = (req, file, cb) => {
+  const ext = path.extname(file.originalname).toLowerCase();
+  const allowedExts = ['.pdf', '.jpg', '.jpeg', '.png', '.webp'];
+
+  if (allowedCertMimes.includes(file.mimetype) && allowedExts.includes(ext)) {
+    cb(null, true);
+  } else {
+    const error = new Error('Invalid file type. Only PDF, JPG, JPEG, and PNG certificate files are allowed.');
+    error.statusCode = 400;
+    cb(error, false);
+  }
+};
+
+const certUpload = multer({
+  storage: certStorage,
+  fileFilter: certFileFilter,
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5 MB maximum
+  },
+});
+
+/**
+ * Certificate file upload middleware with error trapping
+ * Accepts either 'certificate_file' or 'file' field name
+ */
+function handleCertificateUpload(req, res, next) {
+  const contentType = req.headers['content-type'] || '';
+  if (contentType.includes('application/json')) {
+    return next();
+  }
+
+  const multiUpload = certUpload.fields([
+    { name: 'certificate_file', maxCount: 1 },
+    { name: 'file', maxCount: 1 },
+  ]);
+
+  multiUpload(req, res, err => {
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({
+          success: false,
+          message: 'Certificate file size exceeds maximum allowed limit of 5 MB.',
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        message: `Upload error: ${err.message}`,
+      });
+    } else if (err) {
+      return res.status(err.statusCode || 400).json({
+        success: false,
+        message: err.message || 'Error uploading certificate file.',
+      });
+    }
+
+    // Normalize uploaded file to req.file
+    if (req.files) {
+      if (req.files.certificate_file && req.files.certificate_file[0]) {
+        req.file = req.files.certificate_file[0];
+      } else if (req.files.file && req.files.file[0]) {
+        req.file = req.files.file[0];
+      }
+    }
+
+    next();
+  });
+}
+
 module.exports = {
   handleAvatarUpload,
+  handleCertificateUpload,
+  certUploadDir,
 };

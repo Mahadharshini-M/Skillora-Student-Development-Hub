@@ -137,6 +137,69 @@ document.addEventListener("DOMContentLoaded", function () {
     if (key) save(key, items);
   };
 
+  const DEFAULT_CERTS = [
+    {
+      id: "demo-1",
+      title: "Generative AI Mastermind",
+      issuing_organization: "INTOPZ",
+      issue_date: "August 13, 2026",
+      has_file: false,
+      credential_url: "assets/images/certificates/intopz-ai.jpeg",
+      certificate_file: "assets/images/certificates/intopz-ai.jpeg",
+    },
+    {
+      id: "demo-2",
+      title: "Cognizant Technverse Hackathon 2026",
+      issuing_organization: "Cognizant",
+      issue_date: "2026",
+      has_file: false,
+      credential_url: "assets/images/certificates/cognizant-hackathon.jpeg",
+      certificate_file: "assets/images/certificates/cognizant-hackathon.jpeg",
+    },
+    {
+      id: "demo-3",
+      title: "AI for Students: Build Your Own Generative AI Model",
+      issuing_organization: "NxtWave",
+      issue_date: "February 23, 2025",
+      has_file: false,
+      credential_url: "assets/images/certificates/nxtwave-ai.jpeg",
+      certificate_file: "assets/images/certificates/nxtwave-ai.jpeg",
+    },
+    {
+      id: "demo-4",
+      title: "AI Compute Services Fostering Infrastructure and Platform Facilities",
+      issuing_organization: "Alibaba Cloud Academy",
+      issue_date: "2025",
+      has_file: false,
+      credential_url: "assets/images/certificates/alibaba-cloud.jpeg",
+      certificate_file: "assets/images/certificates/alibaba-cloud.jpeg",
+    },
+    {
+      id: "demo-5",
+      title: "Privacy and Security in Online Social Media",
+      issuing_organization: "NPTEL / SWAYAM",
+      issue_date: "Jan – Apr 2025",
+      has_file: false,
+      credential_url: "assets/images/certificates/nptel-security.jpeg",
+      certificate_file: "assets/images/certificates/nptel-security.jpeg",
+    },
+  ];
+
+  const CERT_KEY = () => {
+    const user = currentUser();
+    return user ? `ssh_demo_certs_${user.email.toLowerCase()}` : null;
+  };
+  const getCertificates = () => {
+    const key = CERT_KEY();
+    if (!key) return DEFAULT_CERTS;
+    const stored = read(key, null);
+    return stored !== null ? stored : DEFAULT_CERTS;
+  };
+  const setCertificates = (items) => {
+    const key = CERT_KEY();
+    if (key) save(key, items);
+  };
+
   const escapeHTML = (value) =>
     String(value ?? "").replace(/[&<>"']/g, (char) => ({
       "&": "&amp;",
@@ -374,22 +437,53 @@ document.addEventListener("DOMContentLoaded", function () {
         renderPublicProjects(getProjects());
       }
 
+      // Populate certificates
+      const certList = document.getElementById("publicCertList");
+      const renderPublicCerts = (certs) => {
+        if (!certList) return;
+        if (certs && certs.length) {
+          certList.innerHTML = certs.slice(0, 5).map((c) => `
+            <div class="public-certificate">
+              <div class="certificate-small-icon">🏅</div>
+              <div>
+                <h3>${escapeHTML(c.title)}</h3>
+                <p>${escapeHTML(c.issuing_organization || c.issuer || "")} · ${escapeHTML(c.issue_date || c.date || "")}</p>
+              </div>
+              <span>✓ Verified</span>
+            </div>`).join("");
+        }
+      };
+
+      if (certList) {
+        renderPublicCerts(getCertificates());
+      }
+
       // Stats
       const u = currentUser();
       if (u) {
         const sk = read(`ssh_demo_skills_${u.email}`, []);
         const pr = read(`ssh_demo_projects_${u.email}`, []);
+        const cr = getCertificates();
         const setText2 = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val).padStart(2,"0"); };
         setText2("statSkillsCount", sk.length);
         setText2("statProjects", pr.length);
+        setText2("statCerts", cr.length);
 
-        // Asynchronously sync projects from backend for logged in student
+        // Asynchronously sync projects & certificates from backend for logged in student
         if (getToken()) {
           apiRequest("/projects", "GET").then((res) => {
             if (res.ok && res.data && res.data.projects) {
               setProjects(res.data.projects);
               setText2("statProjects", res.data.projects.length);
               renderPublicProjects(res.data.projects);
+            }
+          });
+
+          apiRequest("/certificates", "GET").then((res) => {
+            if (res.ok && res.data && res.data.certificates) {
+              setCertificates(res.data.certificates);
+              setText2("statCerts", res.data.certificates.length);
+              renderPublicCerts(res.data.certificates);
             }
           });
         }
@@ -1496,7 +1590,385 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // =======================================================
-  // 12e. RESUME STATUS ON PROFILE PAGE
+  // 12e. CERTIFICATES CRUD (STAGE 7 BACKEND REST APIS & SECURE FILE HANDLING)
+  // =======================================================
+  const certificateGrid = document.getElementById("certificateGrid");
+  const certModal = document.getElementById("certModal");
+  const certModalTitle = document.getElementById("certModalTitle");
+  const certEditId = document.getElementById("certEditId");
+  const certTitle = document.getElementById("certTitle");
+  const certIssuer = document.getElementById("certIssuer");
+  const certDate = document.getElementById("certDate");
+  const certCredentialId = document.getElementById("certCredentialId");
+  const certCredentialUrl = document.getElementById("certCredentialUrl");
+  const certFileInput = document.getElementById("certFileInput");
+  const certCurrentFile = document.getElementById("certCurrentFile");
+  const certFormMsg = document.getElementById("certFormMsg");
+  const certSaveBtn = document.getElementById("certSaveBtn");
+  const deleteCertModal = document.getElementById("deleteCertModal");
+  const deleteCertName = document.getElementById("deleteCertName");
+  const deleteCertId = document.getElementById("deleteCertId");
+
+  function getCertCategory(c) {
+    const text = `${c.title || ""} ${c.issuing_organization || c.issuer || ""}`.toLowerCase();
+    if (text.includes("hackathon")) return "HACKATHON";
+    if (text.includes("workshop")) return "WORKSHOP";
+    if (text.includes("cloud")) return "CLOUD";
+    if (text.includes("security") || text.includes("nptel")) return "NPTEL";
+    return "COURSE";
+  }
+
+  function openCertModal(cert = null) {
+    if (!certModal) return;
+    if (cert) {
+      if (certModalTitle) certModalTitle.textContent = "Edit Certificate";
+      if (certEditId) certEditId.value = cert.id;
+      if (certTitle) certTitle.value = cert.title || "";
+      if (certIssuer) certIssuer.value = cert.issuing_organization || cert.issuer || "";
+      if (certDate) certDate.value = cert.issue_date || cert.date || "";
+      if (certCredentialId) certCredentialId.value = cert.credential_id || "";
+      if (certCredentialUrl) certCredentialUrl.value = cert.credential_url || "";
+      if (certCurrentFile) {
+        if (cert.has_file || cert.certificate_file) {
+          certCurrentFile.style.display = "block";
+          certCurrentFile.textContent = "Current document attached. Upload a new file to replace it, or leave blank to keep.";
+        } else {
+          certCurrentFile.style.display = "none";
+        }
+      }
+    } else {
+      if (certModalTitle) certModalTitle.textContent = "Add Certificate";
+      if (certEditId) certEditId.value = "";
+      if (certTitle) certTitle.value = "";
+      if (certIssuer) certIssuer.value = "";
+      if (certDate) certDate.value = new Date().toISOString().slice(0, 10);
+      if (certCredentialId) certCredentialId.value = "";
+      if (certCredentialUrl) certCredentialUrl.value = "";
+      if (certCurrentFile) certCurrentFile.style.display = "none";
+    }
+    if (certFileInput) certFileInput.value = "";
+    if (certFormMsg) certFormMsg.textContent = "";
+    certModal.style.display = "flex";
+  }
+
+  function closeCertModal() {
+    if (certModal) certModal.style.display = "none";
+    if (certFormMsg) certFormMsg.textContent = "";
+  }
+
+  function renderCertificates() {
+    if (!certificateGrid) return;
+    const certs = getCertificates();
+
+    // Update stats
+    const setT = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val).padStart(2, "0");
+    };
+    setT("certStatTotal", certs.length);
+    setT("certStatVerified", certs.length);
+    const courses = certs.filter(c => /course|certif|ai|cloud/i.test(`${c.title} ${c.issuing_organization||""}`)).length;
+    setT("certStatCourses", courses || Math.ceil(certs.length / 2));
+    setT("certStatEvents", Math.max(0, certs.length - (courses || Math.ceil(certs.length / 2))));
+    const summaryCount = document.getElementById("certSummaryCount");
+    if (summaryCount) summaryCount.textContent = certs.length;
+
+    // Filter
+    const activeFilterBtn = document.querySelector(".certificate-filter button.certificate-filter-active");
+    const filterText = activeFilterBtn ? activeFilterBtn.textContent.trim().toLowerCase() : "all";
+
+    const filtered = filterText === "all" ? certs : certs.filter(c => {
+      const cat = getCertCategory(c).toLowerCase();
+      if (filterText.includes("course") && (cat === "course" || cat === "cloud")) return true;
+      if (filterText.includes("event") && (cat === "workshop" || cat === "hackathon")) return true;
+      if (filterText.includes("hackathon") && cat === "hackathon") return true;
+      return false;
+    });
+
+    const cardsHtml = filtered.map(c => {
+      const category = getCertCategory(c);
+      const isImg = c.certificate_file && /\.(png|jpe?g|webp)$/i.test(c.certificate_file);
+      const isRemoteImg = c.certificate_file && c.certificate_file.startsWith("assets/");
+
+      const imageHtml = isRemoteImg
+        ? `<img src="${escapeHTML(c.certificate_file)}" alt="${escapeHTML(c.title)}">`
+        : (isImg && c.file_url
+            ? `<img src="${escapeHTML(c.file_url)}" alt="${escapeHTML(c.title)}" onerror="this.parentElement.innerHTML='<div class=\\'skl-cert-img-placeholder\\'>📜</div>'">`
+            : `<div class="skl-cert-img-placeholder">📜</div>`);
+
+      return `
+        <article class="certificate-card" data-cert-id="${escapeHTML(c.id)}">
+          <div class="certificate-image-wrapper">
+            ${imageHtml}
+            <span class="verified-badge">✓ Verified</span>
+            <div class="certificate-overlay">
+              ${c.has_file
+                ? `<a href="#" data-view-cert-file="${escapeHTML(c.id)}">View Certificate ↗</a>`
+                : (c.credential_url
+                    ? `<a href="${escapeHTML(c.credential_url)}" target="_blank" rel="noopener">View Certificate ↗</a>`
+                    : `<span>✓ Verified</span>`)}
+            </div>
+          </div>
+          <div class="certificate-card-body">
+            <span class="certificate-type">${escapeHTML(category)}</span>
+            <h3>${escapeHTML(c.title)}</h3>
+            <p class="certificate-organization">${escapeHTML(c.issuing_organization || c.issuer || "")}</p>
+            <div class="certificate-details">
+              <span>📅 ${escapeHTML(c.issue_date || c.date || "Completed")}</span>
+              <span>✓ Verified</span>
+            </div>
+            <div class="skl-cert-actions" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+              ${c.has_file ? `<button class="ss-btn secondary small" data-view-cert-file="${escapeHTML(c.id)}">📄 View File</button>` : ""}
+              ${c.credential_url && !c.credential_url.startsWith("assets/") ? `<a class="ss-btn secondary small" href="${escapeHTML(c.credential_url)}" target="_blank" rel="noopener">🔗 Verify</a>` : ""}
+              <button class="ss-btn secondary small" data-edit-cert="${escapeHTML(c.id)}">Edit</button>
+              <button class="ss-btn danger small" data-delete-cert="${escapeHTML(c.id)}" data-cert-title="${escapeHTML(c.title)}">Delete</button>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join("");
+
+    const addCardHtml = `
+      <article class="add-certificate-card" id="addCertGridCard" style="cursor:pointer">
+        <div class="add-certificate-icon">+</div>
+        <h3>Add New Certificate</h3>
+        <p>Add your next certification, workshop or achievement.</p>
+        <a href="#" style="pointer-events:none">Add Certificate</a>
+      </article>
+    `;
+
+    certificateGrid.innerHTML = cardsHtml + addCardHtml;
+  }
+
+  // Asynchronously fetch certificates from MySQL backend
+  const loadBackendCertificates = async () => {
+    if (!getToken()) return;
+    const res = await apiRequest("/certificates", "GET");
+    if (res.ok && res.data && res.data.certificates) {
+      setCertificates(res.data.certificates);
+      renderCertificates();
+    }
+  };
+
+  if (certificateGrid) {
+    renderCertificates();
+    loadBackendCertificates();
+
+    // Topbar & grid add buttons
+    document.getElementById("addCertTopbarBtn")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      openCertModal(null);
+    });
+
+    document.getElementById("certModalClose")?.addEventListener("click", closeCertModal);
+    document.getElementById("certCancelBtn")?.addEventListener("click", closeCertModal);
+    document.getElementById("deleteCertClose")?.addEventListener("click", () => {
+      if (deleteCertModal) deleteCertModal.style.display = "none";
+    });
+    document.getElementById("deleteCertCancel")?.addEventListener("click", () => {
+      if (deleteCertModal) deleteCertModal.style.display = "none";
+    });
+
+    certModal?.addEventListener("click", (e) => {
+      if (e.target === certModal) closeCertModal();
+    });
+    deleteCertModal?.addEventListener("click", (e) => {
+      if (e.target === deleteCertModal) deleteCertModal.style.display = "none";
+    });
+
+    // Save Certificate (with optional Multipart File Upload)
+    certSaveBtn?.addEventListener("click", async () => {
+      const title = certTitle ? certTitle.value.trim() : "";
+      const issuer = certIssuer ? certIssuer.value.trim() : "";
+      const date = certDate ? certDate.value.trim() : "";
+      const credId = certCredentialId ? certCredentialId.value.trim() : "";
+      const credUrl = certCredentialUrl ? certCredentialUrl.value.trim() : "";
+      const file = certFileInput && certFileInput.files ? certFileInput.files[0] : null;
+
+      if (!title || !issuer || !date) {
+        if (certFormMsg) certFormMsg.textContent = "Please fill in all required fields (*).";
+        return;
+      }
+
+      // Check file size (5 MB max) & extension if provided
+      if (file) {
+        if (file.size > 5 * 1024 * 1024) {
+          if (certFormMsg) certFormMsg.textContent = "Certificate file size exceeds maximum allowed limit of 5 MB.";
+          return;
+        }
+        const allowedExts = [".pdf", ".png", ".jpg", ".jpeg", ".webp"];
+        const ext = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+        if (!allowedExts.includes(ext)) {
+          if (certFormMsg) certFormMsg.textContent = "Invalid file type. Only PDF, JPG, JPEG, and PNG certificate files are allowed.";
+          return;
+        }
+      }
+
+      const originalBtnText = certSaveBtn.textContent;
+      certSaveBtn.disabled = true;
+      certSaveBtn.textContent = "Saving...";
+
+      const id = certEditId ? certEditId.value : "";
+      let res;
+
+      if (file) {
+        const formData = new FormData();
+        formData.append("title", title);
+        formData.append("issuing_organization", issuer);
+        formData.append("issue_date", date);
+        if (credId) formData.append("credential_id", credId);
+        if (credUrl) formData.append("credential_url", credUrl);
+        formData.append("certificate_file", file);
+
+        const token = getToken();
+        try {
+          const rawRes = await fetch(`${API_BASE}/certificates${id ? `/${id}` : ""}`, {
+            method: id ? "PUT" : "POST",
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            body: formData,
+          });
+          const data = await rawRes.json();
+          res = { ok: rawRes.ok, status: rawRes.status, data };
+        } catch (err) {
+          res = { ok: false, status: 0, data: { message: "Network error saving certificate." } };
+        }
+      } else {
+        const payload = {
+          title,
+          issuing_organization: issuer,
+          issue_date: date,
+          credential_id: credId || null,
+          credential_url: credUrl || null,
+        };
+        res = id
+          ? await apiRequest(`/certificates/${id}`, "PUT", payload)
+          : await apiRequest("/certificates", "POST", payload);
+      }
+
+      certSaveBtn.disabled = false;
+      certSaveBtn.textContent = originalBtnText;
+
+      if (!res.ok) {
+        if (certFormMsg) {
+          certFormMsg.textContent = res.data.errors && res.data.errors.length
+            ? res.data.errors[0].message
+            : (res.data.message || "Failed to save certificate.");
+        }
+        return;
+      }
+
+      const savedCert = res.data.certificate;
+      const certs = getCertificates();
+      if (id) {
+        const idx = certs.findIndex(c => String(c.id) === String(id));
+        if (idx !== -1) certs[idx] = savedCert;
+      } else {
+        certs.unshift(savedCert);
+      }
+      setCertificates(certs);
+
+      closeCertModal();
+      renderCertificates();
+      toast(id ? "Certificate updated successfully." : "Certificate added successfully.");
+    });
+
+    // Delete confirmation handler
+    document.getElementById("deleteCertConfirm")?.addEventListener("click", async () => {
+      const id = deleteCertId?.value;
+      if (!id) return;
+
+      const confirmBtn = document.getElementById("deleteCertConfirm");
+      if (confirmBtn) confirmBtn.disabled = true;
+
+      const res = await apiRequest(`/certificates/${id}`, "DELETE");
+      if (confirmBtn) confirmBtn.disabled = false;
+
+      if (!res.ok) {
+        toast(res.data.message || "Failed to delete certificate.");
+        return;
+      }
+
+      setCertificates(getCertificates().filter((c) => String(c.id) !== String(id)));
+      renderCertificates();
+      toast("Certificate deleted successfully.");
+      if (deleteCertModal) deleteCertModal.style.display = "none";
+    });
+
+    // Event delegation on grid: Edit, Delete, View Document, and Click on Add Card
+    certificateGrid.addEventListener("click", async (e) => {
+      const addCard = e.target.closest("#addCertGridCard");
+      const editBtn = e.target.closest("[data-edit-cert]");
+      const delBtn = e.target.closest("[data-delete-cert]");
+      const viewBtn = e.target.closest("[data-view-cert-file]");
+
+      if (addCard) {
+        openCertModal(null);
+        return;
+      }
+
+      if (viewBtn) {
+        e.preventDefault();
+        const id = viewBtn.dataset.viewCertFile;
+        const cert = getCertificates().find(c => String(c.id) === String(id));
+
+        // If it's a demo asset URL, open directly
+        if (cert && cert.certificate_file && cert.certificate_file.startsWith("assets/")) {
+          window.open(cert.certificate_file, "_blank");
+          return;
+        }
+
+        const token = getToken();
+        if (!token) {
+          toast("Please login to view certificates.");
+          return;
+        }
+
+        toast("Loading certificate document...");
+        try {
+          const response = await fetch(`${API_BASE}/certificates/${id}/file`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            toast(errData.message || "Failed to load certificate file.");
+            return;
+          }
+          const blob = await response.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          window.open(blobUrl, "_blank");
+        } catch (err) {
+          toast("Error loading certificate file.");
+        }
+        return;
+      }
+
+      if (editBtn) {
+        const cert = getCertificates().find((c) => String(c.id) === String(editBtn.dataset.editCert));
+        if (cert) openCertModal(cert);
+        return;
+      }
+
+      if (delBtn) {
+        if (deleteCertModal) {
+          deleteCertName.textContent = delBtn.dataset.certTitle || "this certificate";
+          deleteCertId.value = delBtn.dataset.deleteCert;
+          deleteCertModal.style.display = "flex";
+        }
+      }
+    });
+
+    // Filter button click handlers
+    document.querySelectorAll(".certificate-filter button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".certificate-filter button").forEach((b) => b.classList.remove("certificate-filter-active"));
+        btn.classList.add("certificate-filter-active");
+        renderCertificates();
+      });
+    });
+  }
+
+  // =======================================================
+  // 12f. RESUME STATUS ON PROFILE PAGE
   // =======================================================
   if (page === "profile.html" && signedIn) {
     const metaKey = `ssh_resume_meta_${signedIn.email.toLowerCase()}`;

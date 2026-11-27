@@ -1,4 +1,4 @@
-# Skillora Backend API (Stage 6: Student Projects Management)
+# Skillora Backend API (Stage 7: Certificates Management)
 
 Node.js + Express + MySQL backend service for **Skillora – Learn, Practice, Grow (Student Development Hub)**.
 
@@ -13,32 +13,36 @@ Student-Skill-Hub/
 │   │   ├── style.css
 │   │   └── skillora.css
 │   └── js/
-│       └── app.js              # Frontend client with full project, skill, profile & auth integration
+│       └── app.js              # Frontend client with certificate, project, skill, profile & auth integration
 ├── docs/                       # Project documentation
-├── index.html, projects.html...# Frontend web pages
+├── index.html, certificates.html... # Frontend web pages
 └── server/                     # Backend API Service
     ├── config/
     │   └── db.js               # MySQL pool & schema initialization with migrations
     ├── controllers/
     │   ├── authController.js   # Registration, login, session & logout controllers
+    │   ├── certificatesController.js # Certificates CRUD & secure document download controllers
     │   ├── profileController.js# View & update profile, avatar upload controllers
     │   ├── projectsController.js# Project CRUD & public portfolio controllers
     │   └── skillsController.js # Skills Matrix CRUD & statistics controllers
     ├── middleware/
     │   ├── authMiddleware.js   # JWT authentication & session verification
     │   ├── errorMiddleware.js  # 404 & global error handling
-    │   └── uploadMiddleware.js # Multer file upload & image validation
+    │   └── uploadMiddleware.js # Multer file upload & image/document validation
     ├── models/
+    │   ├── certificateModel.js # Certificates table queries & operations
     │   ├── projectModel.js     # Projects table queries & operations
     │   ├── skillModel.js       # Skills table queries & metrics
     │   └── userModel.js        # User database operations & profile queries
     ├── routes/
     │   ├── authRoutes.js       # Authentication route definitions
+    │   ├── certificatesRoutes.js # Student certificates route definitions
     │   ├── profileRoutes.js    # Student profile route definitions
     │   ├── projectsRoutes.js   # Student projects route definitions
     │   └── skillsRoutes.js     # Skills Matrix route definitions
     ├── uploads/
-    │   └── avatars/            # Uploaded student avatar images (Git-ignored)
+    │   ├── avatars/            # Uploaded student avatar images (Git-ignored)
+    │   └── certificates/       # Uploaded certificate documents (Git-ignored)
     ├── .env                    # Environment variables (private)
     ├── .env.example            # Environment variables template
     ├── .gitignore              # Ignores node_modules, .env, uploads, and logs
@@ -411,7 +415,104 @@ npm start
   }
   ```
 
-### 9. Student Logout
+### 9. Student Certificates Management (Stage 7)
+
+#### A. Retrieve Student Certificates
+- **Route:** `GET /api/certificates`
+- **Headers:** `Authorization: Bearer <token>`
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "count": 1,
+    "certificates": [
+      {
+        "id": 1,
+        "user_id": 1,
+        "title": "Generative AI Mastermind",
+        "issuing_organization": "INTOPZ",
+        "issue_date": "August 13, 2026",
+        "credential_id": "INT-AI-9021",
+        "credential_url": "https://intopz.example.com/verify/INT-AI-9021",
+        "certificate_file": "/uploads/certificates/cert-student-1-1795785514.pdf",
+        "has_file": true,
+        "file_url": "/api/certificates/1/file",
+        "created_at": "2026-11-27T12:00:00.000Z",
+        "updated_at": "2026-11-27T12:30:00.000Z"
+      }
+    ]
+  }
+  ```
+
+#### B. Add a New Certificate
+- **Route:** `POST /api/certificates`
+- **Headers:** `Authorization: Bearer <token>`, `Content-Type: multipart/form-data` (or `application/json`)
+- **Body:**
+  - `title`: string (1–150 chars, required)
+  - `issuing_organization`: string (1–150 chars, required)
+  - `issue_date`: string (1–50 chars, required)
+  - `credential_id`: string (optional)
+  - `credential_url`: valid URL (optional)
+  - `certificate_file`: file (PDF, PNG, JPG, JPEG, WebP, max 5 MB, optional)
+- **Success Response (201 Created):**
+  ```json
+  {
+    "success": true,
+    "message": "Certificate added successfully!",
+    "certificate": { ... }
+  }
+  ```
+
+#### C. Update an Existing Certificate
+- **Route:** `PUT /api/certificates/:id`
+- **Headers:** `Authorization: Bearer <token>`, `Content-Type: multipart/form-data` (or `application/json`)
+- **Body:** Any updated fields, with optional replacement file.
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "message": "Certificate updated successfully!",
+    "certificate": { ... }
+  }
+  ```
+
+#### D. Delete a Certificate
+- **Route:** `DELETE /api/certificates/:id`
+- **Headers:** `Authorization: Bearer <token>`
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "message": "Certificate \"Generative AI Mastermind\" deleted successfully."
+  }
+  ```
+
+#### E. Securely Stream/Download Certificate Document
+- **Route:** `GET /api/certificates/:id/file`
+- **Headers:** `Authorization: Bearer <token>`
+- **Response:** Streams document with appropriate MIME type (`application/pdf`, `image/png`, etc.) and `Content-Disposition: inline`. Unauthenticated requests receive `401 Unauthorized`; cross-student access is blocked with `404 Not Found`.
+
+#### F. Public Portfolio Certificates
+- **Route:** `GET /api/certificates/public/:studentId`
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "count": 1,
+    "certificates": [
+      {
+        "id": 1,
+        "title": "Generative AI Mastermind",
+        "issuing_organization": "INTOPZ",
+        "issue_date": "August 13, 2026",
+        "credential_id": "INT-AI-9021",
+        "credential_url": "https://intopz.example.com/verify/INT-AI-9021"
+      }
+    ]
+  }
+  ```
+
+### 10. Student Logout
 - **Route:** `POST /api/auth/logout`
 - **Success Response (200 OK):**
   ```json
@@ -425,12 +526,14 @@ npm start
 
 ## 🔒 Security Architecture
 
-1. **Authentication Enforcement:** All private endpoints (`/api/profile`, `/api/skills`, `/api/projects`) strictly require a valid JWT token in `Authorization: Bearer <token>`.
-2. **Student Identity Isolation:** Profile queries, skills, and projects mutations derive student identity strictly from verified token `req.user.id`. Students can never view, edit, or delete another student's projects (`WHERE id = ? AND user_id = ?`).
-3. **URL & Input Validation:** Project and GitHub links validate protocol (`http://` or `https://`) via express-validator. Status values are constrained to `In Progress`, `Completed`, or `Planned`. Titles are restricted to 1–150 characters.
-4. **Duplicate & Foreign Key Protection:** Projects cascade on user deletion (`ON DELETE CASCADE`) and are indexed by `user_id` for fast query performance.
-5. **Upload Security:**
-   - Supported MIME types strictly restricted to `image/jpeg`, `image/png`, `image/webp`, and `image/gif`.
+1. **Authentication Enforcement:** All private endpoints (`/api/profile`, `/api/skills`, `/api/projects`, `/api/certificates`) strictly require a valid JWT token in `Authorization: Bearer <token>`.
+2. **Student Identity Isolation:** Profile queries, skills, projects, and certificates derive student identity strictly from verified token `req.user.id`. Students can never view, edit, delete, or download another student's certificates (`WHERE id = ? AND user_id = ?`).
+3. **Private File Protection:** Certificate files (`uploads/certificates/`) are NOT served through public static express middleware. They are strictly gated behind `GET /api/certificates/:id/file`, enforcing token authentication and student ownership.
+4. **Upload Validation & Sanitization:**
+   - Supported MIME types strictly restricted: PDF (`application/pdf`), JPEG, PNG, and WebP.
    - File size enforced at 5 MB maximum.
-   - Unique generated filenames prevent file collision and overwriting.
+   - File names are generated using sanitized timestamped unique IDs (`cert-student-${id}-${suffix}${ext}`).
+   - Path traversal prevention using `path.basename` prevents directory escape attacks.
+   - Replaced and deleted files are automatically unlinked from disk storage.
+5. **URL & Input Validation:** Project and credential URLs validate protocol (`http://` or `https://`) via express-validator.
 6. **Data Protection:** Passwords and hashes are never returned by APIs or saved in client-side storage.

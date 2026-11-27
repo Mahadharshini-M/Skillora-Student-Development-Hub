@@ -7,6 +7,7 @@ const authRoutes = require('./routes/authRoutes');
 const profileRoutes = require('./routes/profileRoutes');
 const skillsRoutes = require('./routes/skillsRoutes');
 const projectsRoutes = require('./routes/projectsRoutes');
+const certificatesRoutes = require('./routes/certificatesRoutes');
 const { notFoundHandler, errorHandler } = require('./middleware/errorMiddleware');
 
 // Load environment variables
@@ -45,8 +46,8 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Serve static uploads (such as avatars)
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Serve public static uploads (such as avatars; private certificates are served through authenticated APIs)
+app.use('/uploads/avatars', express.static(path.join(__dirname, 'uploads/avatars')));
 
 /**
  * Health Check Endpoint
@@ -78,6 +79,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api/skills', skillsRoutes);
 app.use('/api/projects', projectsRoutes);
+app.use('/api/certificates', certificatesRoutes);
 
 /**
  * Root Welcome Route
@@ -102,6 +104,11 @@ app.get('/', (req, res) => {
       addProject: 'POST /api/projects',
       updateProject: 'PUT /api/projects/:id',
       deleteProject: 'DELETE /api/projects/:id',
+      getCertificates: 'GET /api/certificates',
+      addCertificate: 'POST /api/certificates',
+      updateCertificate: 'PUT /api/certificates/:id',
+      deleteCertificate: 'DELETE /api/certificates/:id',
+      getCertificateFile: 'GET /api/certificates/:id/file',
     },
   });
 });
