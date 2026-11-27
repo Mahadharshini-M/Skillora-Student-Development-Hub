@@ -232,7 +232,89 @@ npm start
   }
   ```
 
-### 7. Student Logout
+### 7. Student Skills Matrix Management (Stage 5)
+
+#### A. Retrieve Student Skills
+- **Route:** `GET /api/skills`
+- **Headers:** `Authorization: Bearer <token>`
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "count": 2,
+    "skills": [
+      {
+        "id": 1,
+        "user_id": 1,
+        "name": "JavaScript",
+        "category": "Programming",
+        "proficiency_level": "Intermediate",
+        "progress": 75,
+        "created_at": "2026-11-27T12:00:00.000Z",
+        "updated_at": "2026-11-27T12:15:00.000Z"
+      }
+    ],
+    "stats": {
+      "total": 1,
+      "averageProgress": 75,
+      "categories": { "Programming": 1 }
+    }
+  }
+  ```
+
+#### B. Add a New Skill
+- **Route:** `POST /api/skills`
+- **Headers:** `Authorization: Bearer <token>`, `Content-Type: application/json`
+- **Payload:**
+  ```json
+  {
+    "name": "React",
+    "category": "Web Development",
+    "proficiency_level": "Intermediate",
+    "progress": 50
+  }
+  ```
+- **Success Response (201 Created):**
+  ```json
+  {
+    "success": true,
+    "message": "Skill added successfully!",
+    "skill": { "id": 2, "name": "React", ... }
+  }
+  ```
+
+#### C. Update an Existing Skill
+- **Route:** `PUT /api/skills/:id`
+- **Headers:** `Authorization: Bearer <token>`, `Content-Type: application/json`
+- **Payload:**
+  ```json
+  {
+    "name": "React.js",
+    "proficiency_level": "Advanced",
+    "progress": 90
+  }
+  ```
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "message": "Skill updated successfully!",
+    "skill": { ... }
+  }
+  ```
+
+#### D. Delete a Skill
+- **Route:** `DELETE /api/skills/:id`
+- **Headers:** `Authorization: Bearer <token>`
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "message": "Skill \"React.js\" deleted successfully."
+  }
+  ```
+
+### 8. Student Logout
 - **Route:** `POST /api/auth/logout`
 - **Success Response (200 OK):**
   ```json
@@ -246,8 +328,9 @@ npm start
 
 ## 🔒 Security Architecture
 
-1. **Authentication Enforcement:** All private profile endpoints (`GET /api/profile`, `PUT /api/profile`, `POST /api/profile/avatar`) strictly require a valid JWT token in `Authorization: Bearer <token>`.
-2. **Student Identity Isolation:** Profile retrieval, updates, and file uploads extract student identity strictly from `req.user.id` verified by server token cryptography. Frontend input IDs are never trusted for identity.
+1. **Authentication Enforcement:** All private endpoints (`/api/profile`, `/api/skills`) strictly require a valid JWT token in `Authorization: Bearer <token>`.
+2. **Student Identity Isolation:** Profile queries and skills mutations derive student identity strictly from `req.user.id`. Students can never view, edit, or delete another student's skills (`WHERE id = ? AND user_id = ?`).
+3. **Duplicate Prevention:** Skill names are enforced unique per student at both database level (`uq_user_skill_name`) and controller validation. Different students may independently maintain identical skill names.
 3. **Upload Security:**
    - Supported MIME types strictly restricted to `image/jpeg`, `image/png`, `image/webp`, and `image/gif`.
    - File size enforced at 5 MB maximum.

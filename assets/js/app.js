@@ -738,7 +738,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // =======================================================
-  // 9. SKILLS MANAGEMENT (CRUD & PROGRESS SLIDER)
+  // 9. SKILLS MANAGEMENT (STAGE 5 BACKEND REST APIS)
   // =======================================================
   const skillForm = document.getElementById("skillForm");
   const skillsList = document.getElementById("skillsList");
@@ -754,65 +754,122 @@ document.addEventListener("DOMContentLoaded", function () {
     skillsList.innerHTML = skills.map((skill) => `
       <article class="ss-skill-card" data-skill-id="${escapeHTML(skill.id)}">
         <div class="ss-skill-top">
-          <div><h3 class="ss-skill-name">${escapeHTML(skill.name)}</h3><div class="ss-skill-meta">${escapeHTML(skill.category)} · ${Number(skill.progress)}% complete</div></div>
-          <div class="ss-skill-actions"><button class="ss-btn secondary small" type="button" data-edit-skill="${escapeHTML(skill.id)}">Edit name</button><button class="ss-btn danger small" type="button" data-delete-skill="${escapeHTML(skill.id)}">Delete</button></div>
+          <div>
+            <h3 class="ss-skill-name">${escapeHTML(skill.name)}</h3>
+            <div class="ss-skill-meta">${escapeHTML(skill.category)} · <strong>${escapeHTML(skill.proficiency_level || "Beginner")}</strong> · ${Number(skill.progress)}% complete</div>
+          </div>
+          <div class="ss-skill-actions">
+            <button class="ss-btn secondary small" type="button" data-edit-skill="${escapeHTML(skill.id)}">Edit</button>
+            <button class="ss-btn danger small" type="button" data-delete-skill="${escapeHTML(skill.id)}">Delete</button>
+          </div>
         </div>
         <div class="ss-progress" aria-label="${Number(skill.progress)}% progress"><span style="width:${Math.max(0, Math.min(100, Number(skill.progress)))}%"></span></div>
-        <div class="ss-skill-bottom"><label style="flex:1;font-size:13px;font-weight:700" for="progress-${escapeHTML(skill.id)}">Update progress <input id="progress-${escapeHTML(skill.id)}" data-progress-skill="${escapeHTML(skill.id)}" type="range" min="0" max="100" step="5" value="${Number(skill.progress)}" aria-label="Update ${escapeHTML(skill.name)} progress"></label><span class="ss-pill">${Number(skill.progress) === 100 ? "Completed 🎉" : Number(skill.progress) < 30 ? "Getting started" : Number(skill.progress) < 70 ? "In progress" : "Nearly there"}</span></div>
+        <div class="ss-skill-bottom">
+          <label style="flex:1;font-size:13px;font-weight:700" for="progress-${escapeHTML(skill.id)}">
+            Update progress 
+            <input id="progress-${escapeHTML(skill.id)}" data-progress-skill="${escapeHTML(skill.id)}" type="range" min="0" max="100" step="5" value="${Number(skill.progress)}" aria-label="Update ${escapeHTML(skill.name)} progress">
+          </label>
+          <span class="ss-pill">${Number(skill.progress) === 100 ? "Completed 🎉" : Number(skill.progress) < 30 ? "Getting started" : Number(skill.progress) < 70 ? "In progress" : "Nearly there"}</span>
+        </div>
       </article>`).join("");
     updateDashboardStats();
   }
 
+  // Load skills from backend MySQL API
+  const loadBackendSkills = async () => {
+    if (!getToken()) return;
+    const res = await apiRequest("/skills", "GET");
+    if (res.ok && res.data && res.data.skills) {
+      setSkills(res.data.skills);
+      renderSkills();
+    }
+  };
+
+  if (skillsList) {
+    renderSkills();
+    loadBackendSkills();
+  }
+
+  // Add skill form submission
   if (skillForm) {
-    skillForm.addEventListener("submit", (event) => {
+    const addBtn = document.getElementById("addSkillBtn") || skillForm.querySelector("button[type='submit']");
+    const originalBtnText = addBtn ? addBtn.textContent : "＋ Add skill";
+
+    skillForm.addEventListener("submit", async (event) => {
       event.preventDefault();
+      setMessage("skillMessage", "");
+
       const form = new FormData(skillForm);
       const name = String(form.get("name") || "").trim();
       const category = String(form.get("category") || "Other");
+      const proficiency_level = String(form.get("proficiency_level") || "Beginner");
       const progress = Number(form.get("progress") || 0);
 
       if (!name) {
         setMessage("skillMessage", "Enter a skill name.");
         return;
       }
-      const skills = getSkills();
-      if (skills.some((skill) => skill.name.toLowerCase() === name.toLowerCase())) {
-        setMessage("skillMessage", "That skill is already in your list.");
+
+      if (addBtn) {
+        addBtn.disabled = true;
+        addBtn.textContent = "Adding...";
+      }
+
+      const res = await apiRequest("/skills", "POST", {
+        name,
+        category,
+        proficiency_level,
+        progress,
+      });
+
+      if (addBtn) {
+        addBtn.disabled = false;
+        addBtn.textContent = originalBtnText;
+      }
+
+      if (!res.ok) {
+        if (res.status === 409) {
+          setMessage("skillMessage", `A skill named "${name}" already exists in your matrix.`);
+        } else if (res.status === 400 && res.data.errors && res.data.errors.length) {
+          setMessage("skillMessage", res.data.errors[0].message);
+        } else {
+          setMessage("skillMessage", res.data.message || "Failed to add skill.");
+        }
         return;
       }
 
-      skills.push({
-        id: `${Date.now()}-${Math.random().toString(16).slice(2, 7)}`,
-        name,
-        category,
-        progress
-      });
-
+      const newSkill = res.data.skill;
+      const skills = getSkills();
+      skills.unshift(newSkill);
       setSkills(skills);
+
       skillForm.reset();
       const defaultSlider = document.getElementById("skillProgress");
       if (defaultSlider) defaultSlider.value = "50";
-      setMessage("skillMessage", "Skill added. Keep making progress!", true);
+      const defaultProf = document.getElementById("skillProficiency");
+      if (defaultProf) defaultProf.value = "Beginner";
+
+      setMessage("skillMessage", "Skill added successfully!", true);
       renderSkills();
       toast("Skill added successfully.");
     });
   }
 
+  // Skill progress slider & actions event listeners
   if (skillsList) {
     skillsList.addEventListener("input", (event) => {
       const range = event.target.closest("[data-progress-skill]");
       if (!range) return;
       const skills = getSkills();
-      const skill = skills.find((item) => item.id === range.dataset.progressSkill);
+      const skill = skills.find((item) => String(item.id) === String(range.dataset.progressSkill));
       if (!skill) return;
       skill.progress = Number(range.value);
-      setSkills(skills);
 
       const card = range.closest(".ss-skill-card");
       const meta = card?.querySelector(".ss-skill-meta");
       const bar = card?.querySelector(".ss-progress span");
       const pill = card?.querySelector(".ss-pill");
-      if (meta) meta.textContent = `${skill.category} · ${skill.progress}% complete`;
+      if (meta) meta.innerHTML = `${escapeHTML(skill.category)} · <strong>${escapeHTML(skill.proficiency_level || "Beginner")}</strong> · ${skill.progress}% complete`;
       if (bar) bar.style.width = `${skill.progress}%`;
       if (pill) {
         pill.textContent =
@@ -824,53 +881,89 @@ document.addEventListener("DOMContentLoaded", function () {
             ? "In progress"
             : "Nearly there";
       }
-      updateDashboardStats();
     });
 
-    skillsList.addEventListener("change", (event) => {
-      if (event.target.matches("[data-progress-skill]")) toast("Progress saved.");
+    skillsList.addEventListener("change", async (event) => {
+      const range = event.target.closest("[data-progress-skill]");
+      if (!range) return;
+      const skillId = range.dataset.progressSkill;
+      const newProgress = Number(range.value);
+
+      const skills = getSkills();
+      const skill = skills.find((item) => String(item.id) === String(skillId));
+      if (skill) {
+        skill.progress = newProgress;
+        setSkills(skills);
+      }
+
+      const res = await apiRequest(`/skills/${skillId}`, "PUT", { progress: newProgress });
+      if (res.ok) {
+        toast("Progress saved to database.");
+        updateDashboardStats();
+      } else {
+        toast("Failed to save progress to server.");
+      }
     });
 
-    skillsList.addEventListener("click", (event) => {
+    skillsList.addEventListener("click", async (event) => {
       const edit = event.target.closest("[data-edit-skill]");
       const remove = event.target.closest("[data-delete-skill]");
 
       if (edit) {
         const skills = getSkills();
-        const skill = skills.find((item) => item.id === edit.dataset.editSkill);
+        const skill = skills.find((item) => String(item.id) === String(edit.dataset.editSkill));
         if (!skill) return;
-        const name = prompt("Update skill name:", skill.name);
-        if (name === null) return;
-        if (!name.trim()) {
+
+        const newName = prompt("Update skill name:", skill.name);
+        if (newName === null) return;
+        if (!newName.trim()) {
           toast("Skill name cannot be empty.");
           return;
         }
-        if (
-          skills.some(
-            (item) => item.id !== skill.id && item.name.toLowerCase() === name.trim().toLowerCase()
-          )
-        ) {
-          toast("That skill already exists.");
+
+        const validLevels = ["Beginner", "Intermediate", "Advanced"];
+        const levelPrompt = prompt("Proficiency level (Beginner, Intermediate, Advanced):", skill.proficiency_level || "Beginner");
+        if (levelPrompt === null) return;
+        const newLevel = validLevels.find(l => l.toLowerCase() === levelPrompt.trim().toLowerCase()) || skill.proficiency_level || "Beginner";
+
+        const res = await apiRequest(`/skills/${skill.id}`, "PUT", {
+          name: newName.trim(),
+          proficiency_level: newLevel,
+        });
+
+        if (!res.ok) {
+          if (res.status === 409) {
+            toast("A skill with that name already exists.");
+          } else {
+            toast(res.data.message || "Failed to update skill.");
+          }
           return;
         }
-        skill.name = name.trim();
+
+        const updated = res.data.skill;
+        const idx = skills.findIndex(s => String(s.id) === String(skill.id));
+        if (idx !== -1) skills[idx] = updated;
         setSkills(skills);
         renderSkills();
-        toast("Skill updated.");
+        toast("Skill updated successfully.");
       }
 
       if (remove) {
         const skills = getSkills();
-        const skill = skills.find((item) => item.id === remove.dataset.deleteSkill);
-        if (skill && confirm(`Delete "${skill.name}" from your skills?`)) {
-          setSkills(skills.filter((item) => item.id !== skill.id));
+        const skill = skills.find((item) => String(item.id) === String(remove.dataset.deleteSkill));
+        if (skill && confirm(`Delete "${skill.name}" from your skills matrix?`)) {
+          const res = await apiRequest(`/skills/${skill.id}`, "DELETE");
+          if (!res.ok) {
+            toast(res.data.message || "Failed to delete skill.");
+            return;
+          }
+
+          setSkills(skills.filter((item) => String(item.id) !== String(skill.id)));
           renderSkills();
-          toast("Skill deleted.");
+          toast("Skill deleted successfully.");
         }
       }
     });
-
-    renderSkills();
   }
 
   // =======================================================
@@ -937,10 +1030,10 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // =======================================================
-  // 11. DASHBOARD STATS & RECENT SKILLS
+  // 11. DASHBOARD STATS & RECENT SKILLS (STAGE 5 BACKEND)
   // =======================================================
-  function updateDashboardStats() {
-    const skills = getSkills();
+  function updateDashboardStats(freshSkills = null) {
+    const skills = freshSkills || getSkills();
     const goals = getGoals();
     const avg = skills.length
       ? Math.round(
@@ -966,10 +1059,26 @@ document.addEventListener("DOMContentLoaded", function () {
       if (empty) empty.hidden = skills.length > 0;
       list.innerHTML = skills.slice(0, 4).map((skill) => `
         <div class="ss-skill-card">
-          <div class="ss-skill-top"><div><h3 class="ss-skill-name">${escapeHTML(skill.name)}</h3><div class="ss-skill-meta">${escapeHTML(skill.category)}</div></div><span class="ss-pill">${Number(skill.progress)}%</span></div>
+          <div class="ss-skill-top">
+            <div>
+              <h3 class="ss-skill-name">${escapeHTML(skill.name)}</h3>
+              <div class="ss-skill-meta">${escapeHTML(skill.category)} · <strong>${escapeHTML(skill.proficiency_level || "Beginner")}</strong></div>
+            </div>
+            <span class="ss-pill">${Number(skill.progress)}%</span>
+          </div>
           <div class="ss-progress"><span style="width:${Math.max(0, Math.min(100, Number(skill.progress)))}%"></span></div>
         </div>`).join("");
     }
+  }
+
+  // Asynchronously synchronize dashboard stats from MySQL
+  if (page === "dashboard.html" && getToken()) {
+    apiRequest("/skills", "GET").then((res) => {
+      if (res.ok && res.data && res.data.skills) {
+        setSkills(res.data.skills);
+        updateDashboardStats(res.data.skills);
+      }
+    });
   }
 
   updateDashboardStats();

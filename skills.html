@@ -51,7 +51,7 @@
   <section class="ss-card" style="margin-bottom:20px">
     <p class="ss-eyebrow">Add something you're learning</p>
     <h2 style="margin:0 0 15px">Add a skill</h2>
-    <form id="skillForm" class="ss-form" style="display:grid;grid-template-columns:2fr 1fr 1fr auto;align-items:end;gap:12px;margin-top:0">
+    <form id="skillForm" class="ss-form" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)) auto;align-items:end;gap:12px;margin-top:0">
       <div class="ss-field">
         <label for="skillName">Skill name</label>
         <input id="skillName" name="name" placeholder="e.g. JavaScript" maxlength="60" required>
@@ -73,6 +73,14 @@
         </select>
       </div>
       <div class="ss-field">
+        <label for="skillProficiency">Proficiency level</label>
+        <select id="skillProficiency" name="proficiency_level">
+          <option value="Beginner" selected>Beginner</option>
+          <option value="Intermediate">Intermediate</option>
+          <option value="Advanced">Advanced</option>
+        </select>
+      </div>
+      <div class="ss-field">
         <label for="skillProgress">Starting progress</label>
         <select id="skillProgress" name="progress">
           <option value="10">Just started · 10%</option>
@@ -82,7 +90,7 @@
           <option value="100">Completed · 100%</option>
         </select>
       </div>
-      <button class="ss-btn" type="submit" style="white-space:nowrap">＋ Add skill</button>
+      <button class="ss-btn" type="submit" id="addSkillBtn" style="white-space:nowrap">＋ Add skill</button>
     </form>
     <p class="ss-form-message" id="skillMessage" aria-live="polite"></p>
   </section>

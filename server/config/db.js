@@ -78,6 +78,25 @@ async function initDatabase() {
       console.log('[MySQL] Added profile_picture column to users table');
     }
 
+    // 6. Create skills table for Skills Matrix Management (Stage 5)
+    const createSkillsTableQuery = `
+      CREATE TABLE IF NOT EXISTS skills (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        name VARCHAR(120) NOT NULL,
+        category VARCHAR(80) NOT NULL,
+        proficiency_level ENUM('Beginner', 'Intermediate', 'Advanced') DEFAULT 'Beginner',
+        progress INT DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_skills_user_id (user_id),
+        UNIQUE KEY uq_user_skill_name (user_id, name),
+        CONSTRAINT fk_skills_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `;
+
+    await pool.query(createSkillsTableQuery);
+
     dbStatus = {
       connected: true,
       message: 'Connected successfully to MySQL',

@@ -5,6 +5,7 @@ const path = require('path');
 const { initDatabase, getDbStatus } = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const profileRoutes = require('./routes/profileRoutes');
+const skillsRoutes = require('./routes/skillsRoutes');
 const { notFoundHandler, errorHandler } = require('./middleware/errorMiddleware');
 
 // Load environment variables
@@ -74,6 +75,7 @@ app.get('/api/health', (req, res) => {
  */
 app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
+app.use('/api/skills', skillsRoutes);
 
 /**
  * Root Welcome Route
@@ -90,6 +92,10 @@ app.get('/', (req, res) => {
       getProfile: 'GET /api/profile',
       updateProfile: 'PUT /api/profile',
       updateAvatar: 'POST /api/profile/avatar',
+      getSkills: 'GET /api/skills',
+      addSkill: 'POST /api/skills',
+      updateSkill: 'PUT /api/skills/:id',
+      deleteSkill: 'DELETE /api/skills/:id',
     },
   });
 });
