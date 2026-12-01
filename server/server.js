@@ -10,6 +10,7 @@ const projectsRoutes = require('./routes/projectsRoutes');
 const certificatesRoutes = require('./routes/certificatesRoutes');
 const achievementsRoutes = require('./routes/achievementsRoutes');
 const resumesRoutes = require('./routes/resumesRoutes');
+const studentsRoutes = require('./routes/studentsRoutes');
 const { notFoundHandler, errorHandler } = require('./middleware/errorMiddleware');
 
 // Load environment variables
@@ -84,6 +85,7 @@ app.use('/api/projects', projectsRoutes);
 app.use('/api/certificates', certificatesRoutes);
 app.use('/api/achievements', achievementsRoutes);
 app.use('/api/resumes', resumesRoutes);
+app.use('/api/students', studentsRoutes);
 
 /**
  * Root Welcome Route
@@ -122,6 +124,8 @@ app.get('/', (req, res) => {
       setPrimaryResume: 'PUT /api/resumes/:id/primary',
       deleteResume: 'DELETE /api/resumes/:id',
       getResumeFile: 'GET /api/resumes/:id/file',
+      getStudentsDirectory: 'GET /api/students',
+      getPublicStudentProfile: 'GET /api/students/:id',
     },
   });
 });

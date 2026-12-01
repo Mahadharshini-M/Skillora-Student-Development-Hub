@@ -2,6 +2,7 @@ const path = require('path');
 const fs = require('fs');
 const { validationResult } = require('express-validator');
 const CertificateModel = require('../models/certificateModel');
+const UserModel = require('../models/userModel');
 const { getDbStatus } = require('../config/db');
 const { certUploadDir } = require('../middleware/uploadMiddleware');
 
@@ -315,6 +316,20 @@ async function getPublicCertificates(req, res, next) {
       return res.status(400).json({
         success: false,
         message: 'A valid student ID is required.',
+      });
+    }
+
+    const userStatus = await UserModel.findPublicStatus(studentId);
+    if (!userStatus) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student profile not found.',
+      });
+    }
+    if (!userStatus.is_public) {
+      return res.status(403).json({
+        success: false,
+        message: 'This student profile is private.',
       });
     }
 

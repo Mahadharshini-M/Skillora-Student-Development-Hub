@@ -1,5 +1,6 @@
 const { validationResult } = require('express-validator');
 const ProjectModel = require('../models/projectModel');
+const UserModel = require('../models/userModel');
 const { getDbStatus } = require('../config/db');
 
 /**
@@ -211,10 +212,24 @@ async function getPublicProjects(req, res, next) {
     }
 
     const studentId = parseInt(req.params.studentId, 10);
-    if (!studentId) {
+    if (!studentId || isNaN(studentId) || studentId <= 0) {
       return res.status(400).json({
         success: false,
         message: 'A valid student ID is required.',
+      });
+    }
+
+    const userStatus = await UserModel.findPublicStatus(studentId);
+    if (!userStatus) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student profile not found.',
+      });
+    }
+    if (!userStatus.is_public) {
+      return res.status(403).json({
+        success: false,
+        message: 'This student profile is private.',
       });
     }
 

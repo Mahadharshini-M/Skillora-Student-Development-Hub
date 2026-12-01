@@ -97,19 +97,19 @@
     <section class="directory-stats">
       <div class="directory-stat-card">
         <div class="directory-stat-icon purple">👥</div>
-        <div><strong>1,248+</strong><span>Students</span></div>
+        <div><strong id="directoryStatStudents">06</strong><span>Students</span></div>
       </div>
       <div class="directory-stat-card">
         <div class="directory-stat-icon blue">🎓</div>
-        <div><strong>08</strong><span>Departments</span></div>
+        <div><strong id="directoryStatDepts">05</strong><span>Departments</span></div>
       </div>
       <div class="directory-stat-card">
         <div class="directory-stat-icon orange">✦</div>
-        <div><strong>320+</strong><span>Skills Listed</span></div>
+        <div><strong id="directoryStatSkills">18+</strong><span>Skills Listed</span></div>
       </div>
       <div class="directory-stat-card">
         <div class="directory-stat-icon green">🚀</div>
-        <div><strong>180+</strong><span>Active Projects</span></div>
+        <div><strong id="directoryStatProjects">46+</strong><span>Active Projects</span></div>
       </div>
     </section>
 
@@ -124,8 +124,8 @@
       </div>
       <div class="student-search-box">
         <span class="search-icon">🔍</span>
-        <input type="text" placeholder="Search by student name, skill or department...">
-        <button type="button">Search</button>
+        <input type="text" id="directorySearchInput" placeholder="Search by student name, skill or department...">
+        <button type="button" id="directorySearchBtn">Search</button>
       </div>
       <div class="student-filters">
         <button class="filter-button active">All Students</button>
@@ -143,10 +143,10 @@
           <span class="section-eyebrow">STUDENT NETWORK</span>
           <h2>Featured Students</h2>
         </div>
-        <span class="result-count">Showing 6 students</span>
+        <span class="result-count" id="directoryResultCount">Showing 6 students</span>
       </div>
 
-      <div class="student-card-grid">
+      <div class="student-card-grid" id="studentCardGrid">
 
         <article class="student-card">
           <div class="student-card-top">
@@ -263,6 +263,8 @@
         </article>
 
       </div>
+
+      <div id="directoryPagination" style="display:flex;justify-content:center;align-items:center;gap:12px;margin-top:24px"></div>
     </section>
 
     <!-- COMMUNITY CTA -->

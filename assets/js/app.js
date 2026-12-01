@@ -433,7 +433,7 @@ document.addEventListener("DOMContentLoaded", function () {
       setText("publicName", signedIn.name);
       setText("publicFooterName", signedIn.name);
       setText("publicRole", signedIn.department ? signedIn.department + " Student" : "Student");
-      setText("publicCollege", "🎓 Skillora Member");
+      setText("publicCollege", "🎓 " + (signedIn.college || "Skillora Member"));
       setText("publicFooterRole", signedIn.department || "Skillora Member");
       if (document.getElementById("publicBio") && signedIn.bio) {
         document.getElementById("publicBio").textContent = signedIn.bio;
@@ -442,8 +442,29 @@ document.addEventListener("DOMContentLoaded", function () {
       const publicAvatar = document.getElementById("publicAvatar");
       if (publicAvatar) {
         const verified = publicAvatar.querySelector(".profile-verified");
-        publicAvatar.textContent = userInitials;
+        renderAvatar(publicAvatar, signedIn);
         if (verified) publicAvatar.appendChild(verified);
+      }
+
+      // Sync skills from backend for signed-in preview
+      if (getToken()) {
+        apiRequest("/skills", "GET").then((res) => {
+          if (res.ok && res.data && res.data.skills) {
+            setSkills(res.data.skills);
+            const sl = document.getElementById("publicSkillList");
+            const skEl = document.getElementById("statSkillsCount");
+            if (skEl) skEl.textContent = String(res.data.skills.length).padStart(2, "0");
+            if (sl) {
+              sl.innerHTML = res.data.skills.length
+                ? res.data.skills.slice(0, 6).map((s) => `
+                  <div class="public-skill">
+                    <div class="public-skill-header"><span>${escapeHTML(s.name)}</span><strong>${Number(s.progress)}%</strong></div>
+                    <div class="public-progress"><div style="width:${Number(s.progress)}%"></div></div>
+                  </div>`).join("")
+                : `<div class="ss-empty"><strong>No skills added yet.</strong></div>`;
+            }
+          }
+        });
       }
 
       // Populate skills
@@ -559,7 +580,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         // Load public achievements strictly via scoped public endpoint (without exposing auth tokens)
         if (u.id) {
-          fetch(`${API_BASE}/achievements/public/${encodeURIComponent(u.id)}`)
+          fetch(`${API_BASE_URL}/achievements/public/${encodeURIComponent(u.id)}`)
             .then((r) => (r.ok ? r.json() : null))
             .then((data) => {
               if (data && data.success && Array.isArray(data.achievements)) {
@@ -795,12 +816,14 @@ document.addEventListener("DOMContentLoaded", function () {
         const deptInput = document.getElementById("profileDepartment");
         const collegeInput = document.getElementById("profileCollege");
         const bioInput = document.getElementById("profileBio");
+        const isPublicInput = document.getElementById("profileIsPublic");
 
         if (nameInput) nameInput.value = student.name || "";
         if (emailInput) emailInput.value = student.email || "";
         if (deptInput) deptInput.value = student.department || "";
         if (collegeInput) collegeInput.value = student.college || "";
         if (bioInput) bioInput.value = student.bio || "";
+        if (isPublicInput) isPublicInput.checked = student.is_public !== false;
 
         refreshProfileHeader(student);
       }
@@ -824,6 +847,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const department = String(document.getElementById("profileDepartment")?.value || "").trim();
       const college = String(document.getElementById("profileCollege")?.value || "").trim();
       const bio = String(document.getElementById("profileBio")?.value || "").trim();
+      const isPublicInput = document.getElementById("profileIsPublic");
 
       if (!name) {
         setMessage("profileMessage", "Full name is required.");
@@ -839,7 +863,8 @@ document.addEventListener("DOMContentLoaded", function () {
         name,
         department,
         college,
-        bio
+        bio,
+        is_public: isPublicInput ? isPublicInput.checked : undefined
       });
 
       if (saveBtn) {
@@ -1422,13 +1447,296 @@ document.addEventListener("DOMContentLoaded", function () {
     updateCards();
   }
 
-  setupButtonFilters({
-    search: ".student-search-box input",
-    searchButton: ".student-search-box button",
-    filters: ".student-filters .filter-button",
-    cards: ".student-card",
-    activeClass: "active"
-  });
+  // =======================================================
+  // 12a. STUDENT DIRECTORY BACKEND INTEGRATION (STAGE 10)
+  // =======================================================
+  const studentCardGrid = document.getElementById("studentCardGrid");
+  if (studentCardGrid && page === "students.html") {
+    const searchInput = document.getElementById("directorySearchInput");
+    const searchBtn = document.getElementById("directorySearchBtn");
+    const filterButtons = document.querySelectorAll(".student-filters .filter-button");
+    const resultCountEl = document.getElementById("directoryResultCount");
+    const paginationEl = document.getElementById("directoryPagination");
+
+    const avatarColors = [
+      "purple-avatar",
+      "blue-avatar",
+      "orange-avatar",
+      "green-avatar",
+      "pink-avatar",
+      "violet-avatar",
+    ];
+
+    const curatedSamples = [
+      {
+        slug: "ananya-krishnan",
+        name: "Ananya Krishnan",
+        initials: "AK",
+        color: "purple-avatar",
+        department: "Computer Science",
+        role: "Computer Science Student",
+        college: "Sri Ramakrishna Institute of Technology",
+        year: "2027",
+        location: "Tamil Nadu",
+        skills: ["Python", "React", "SQL"],
+        projects: 8,
+        achievements: 12,
+      },
+      {
+        slug: "priya-sharma",
+        name: "Priya Sharma",
+        initials: "PS",
+        color: "blue-avatar",
+        department: "AI & Data Science",
+        role: "AI & Data Science Student",
+        college: "PSG College of Technology",
+        year: "2027",
+        location: "Coimbatore",
+        skills: ["Python", "ML", "Data Science"],
+        projects: 6,
+        achievements: 9,
+      },
+      {
+        slug: "rahul-kumar",
+        name: "Rahul Kumar",
+        initials: "RK",
+        color: "orange-avatar",
+        department: "Computer Science",
+        role: "Full Stack Developer",
+        college: "Kumaraguru College of Technology",
+        year: "2026",
+        location: "Coimbatore",
+        skills: ["JavaScript", "Node.js", "MongoDB"],
+        projects: 11,
+        achievements: 15,
+      },
+      {
+        slug: "sneha-nair",
+        name: "Sneha Nair",
+        initials: "SN",
+        color: "green-avatar",
+        department: "Information Technology",
+        role: "Cybersecurity Student",
+        college: "Amrita Vishwa Vidyapeetham",
+        year: "2027",
+        location: "Kerala",
+        skills: ["Cybersecurity", "Python", "Linux"],
+        projects: 5,
+        achievements: 11,
+      },
+      {
+        slug: "divya-menon",
+        name: "Divya Menon",
+        initials: "DM",
+        color: "pink-avatar",
+        department: "Information Technology",
+        role: "UI / UX & Web Developer",
+        college: "PSGR Krishnammal College",
+        year: "2027",
+        location: "Tamil Nadu",
+        skills: ["Figma", "HTML", "CSS"],
+        projects: 7,
+        achievements: 8,
+      },
+      {
+        slug: "vishnu-s",
+        name: "Vishnu S",
+        initials: "VS",
+        color: "violet-avatar",
+        department: "Computer Science",
+        role: "Cloud & Backend Developer",
+        college: "Anna University",
+        year: "2026",
+        location: "Chennai",
+        skills: ["AWS", "Node.js", "Docker"],
+        projects: 9,
+        achievements: 13,
+      },
+    ];
+
+    let dirState = {
+      search: "",
+      filter: "all",
+      page: 1,
+      limit: 12,
+    };
+
+    const renderDirectoryCard = (s, isReal = true) => {
+      const colorClass = s.color || avatarColors[(Number(s.id) || 0) % avatarColors.length];
+      const profileHref = isReal
+        ? `public-profile.html?studentId=${encodeURIComponent(s.id)}`
+        : `public-profile.html?student=${encodeURIComponent(s.slug)}`;
+      const skillsHtml = (s.skills || []).slice(0, 4).map((sk) => `<span>${escapeHTML(sk)}</span>`).join("")
+        || `<span>Skillora Member</span>`;
+      const avatarContent = isReal && s.profile_picture
+        ? `<img src="${escapeHTML(s.profile_picture.startsWith("http") || s.profile_picture.startsWith("data:") ? s.profile_picture : `${API_BASE_URL.replace(/\/api\/?$/, "")}${s.profile_picture}`)}" alt="${escapeHTML(s.name)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`
+        : escapeHTML(s.avatar_initials || initials(s.name));
+      const deptLabel = s.role || (s.department ? `${s.department}` : "Student");
+      const collegeLabel = s.college || "Skillora Academy";
+      const projCount = String(isReal ? (s.projects_count || 0) : s.projects).padStart(2, "0");
+      const achCount = String(isReal ? (s.achievements_count || 0) : s.achievements).padStart(2, "0");
+      const infoRowHtml = isReal
+        ? `<span>✦ ${Number(s.skills_count || (s.skills ? s.skills.length : 0))} Skills</span><span>◎ Public</span>`
+        : `<span>📅 ${escapeHTML(s.year)}</span><span>📍 ${escapeHTML(s.location)}</span>`;
+
+      return `
+        <article class="student-card">
+          <div class="student-card-top">
+            <div class="student-avatar ${colorClass}" style="overflow:hidden">${avatarContent}</div>
+            <span class="verified-badge">✓ Verified</span>
+          </div>
+          <div class="student-card-body">
+            <h3>${escapeHTML(s.name)}</h3>
+            <p class="student-role">${escapeHTML(deptLabel)}</p>
+            <p class="student-college">🎓 ${escapeHTML(collegeLabel)}</p>
+            <div class="student-info-row">${infoRowHtml}</div>
+            <div class="student-skills">${skillsHtml}</div>
+            <div class="student-card-stats">
+              <div><strong>${projCount}</strong><span>Projects</span></div>
+              <div><strong>${achCount}</strong><span>Achievements</span></div>
+            </div>
+            <a href="${profileHref}" class="student-view-btn">View Profile <span>↗</span></a>
+          </div>
+        </article>`;
+    };
+
+    const filterCuratedSamples = (search, filter) => {
+      const q = search.trim().toLowerCase();
+      const f = filter.trim().toLowerCase();
+      return curatedSamples.filter((s) => {
+        const text = `${s.name} ${s.role} ${s.department} ${s.college} ${s.year} ${s.location} ${s.skills.join(" ")}`.toLowerCase();
+        const matchesSearch = !q || text.includes(q);
+        let matchesFilter = f === "all" || f === "all students";
+        if (!matchesFilter) {
+          if (f === "2027 batch") matchesFilter = s.year === "2027";
+          else matchesFilter = s.department.toLowerCase().includes(f) || text.includes(f);
+        }
+        return matchesSearch && matchesFilter;
+      });
+    };
+
+    const loadDirectoryStudents = async () => {
+      if (resultCountEl) resultCountEl.textContent = "Loading students...";
+      studentCardGrid.innerHTML = `<div class="ss-empty" style="grid-column:1/-1"><strong>Loading student directory...</strong>Fetching verified student profiles.</div>`;
+      if (paginationEl) paginationEl.innerHTML = "";
+
+      const params = new URLSearchParams();
+      params.set("page", String(dirState.page));
+      params.set("limit", String(dirState.limit));
+      if (dirState.search.trim()) params.set("search", dirState.search.trim());
+
+      const fLower = dirState.filter.toLowerCase();
+      if (fLower && fLower !== "all" && fLower !== "all students" && fLower !== "2027 batch") {
+        params.set("department", dirState.filter);
+      }
+
+      try {
+        const res = await fetch(`${API_BASE_URL}/students?${params.toString()}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        const realStudents = fLower === "2027 batch"
+          ? []
+          : (Array.isArray(data.students) ? data.students : []);
+        const pagination = data.pagination || { page: 1, totalPages: 1, total: realStudents.length };
+        const matchedSamples = dirState.page === 1 ? filterCuratedSamples(dirState.search, dirState.filter) : [];
+
+        // Update directory stats cards using real DB stats + showcase baseline
+        if (data.stats) {
+          const stEl = document.getElementById("directoryStatStudents");
+          const dpEl = document.getElementById("directoryStatDepts");
+          const skEl = document.getElementById("directoryStatSkills");
+          const prEl = document.getElementById("directoryStatProjects");
+          if (stEl) stEl.textContent = String(data.stats.totalStudents + curatedSamples.length).padStart(2, "0");
+          if (dpEl) dpEl.textContent = String(Math.max(5, data.stats.totalDepartments)).padStart(2, "0");
+          if (skEl) skEl.textContent = `${data.stats.totalSkills + 18}+`;
+          if (prEl) prEl.textContent = `${data.stats.totalProjects + 46}+`;
+        }
+
+        const totalShown = realStudents.length + matchedSamples.length;
+        if (resultCountEl) {
+          resultCountEl.textContent = `Showing ${totalShown} student${totalShown === 1 ? "" : "s"}`;
+        }
+
+        if (totalShown === 0) {
+          studentCardGrid.innerHTML = `
+            <div class="ss-empty" style="grid-column:1/-1">
+              <strong>No students found.</strong>
+              Try clearing your search or choosing a different filter.
+            </div>`;
+        } else {
+          const realHtml = realStudents.map((s) => renderDirectoryCard(s, true)).join("");
+          const sampleHtml = matchedSamples.map((s) => renderDirectoryCard(s, false)).join("");
+          studentCardGrid.innerHTML = realHtml + sampleHtml;
+        }
+
+        if (paginationEl && pagination.totalPages > 1) {
+          paginationEl.innerHTML = `
+            <button class="ss-btn secondary small" type="button" id="dirPrevBtn" ${pagination.page <= 1 ? "disabled" : ""}>← Previous</button>
+            <span style="font-size:0.88rem;color:var(--skl-muted)">Page ${pagination.page} of ${pagination.totalPages}</span>
+            <button class="ss-btn secondary small" type="button" id="dirNextBtn" ${pagination.page >= pagination.totalPages ? "disabled" : ""}>Next →</button>
+          `;
+          document.getElementById("dirPrevBtn")?.addEventListener("click", () => {
+            if (dirState.page > 1) { dirState.page--; loadDirectoryStudents(); }
+          });
+          document.getElementById("dirNextBtn")?.addEventListener("click", () => {
+            if (dirState.page < pagination.totalPages) { dirState.page++; loadDirectoryStudents(); }
+          });
+        }
+      } catch (err) {
+        // Fallback safely on offline mode to curated profiles while showing friendly error banner
+        const fallbackSamples = filterCuratedSamples(dirState.search, dirState.filter);
+        if (resultCountEl) resultCountEl.textContent = `Showing ${fallbackSamples.length} featured students (offline fallback)`;
+        studentCardGrid.innerHTML = `
+          <div class="ss-empty" style="grid-column:1/-1;margin-bottom:12px">
+            <strong>Unable to reach backend directory right now.</strong>
+            Showing featured sample profiles. <button class="ss-btn secondary small" type="button" id="retryDirBtn" style="margin-left:8px">Retry</button>
+          </div>
+        ` + fallbackSamples.map((s) => renderDirectoryCard(s, false)).join("");
+        document.getElementById("retryDirBtn")?.addEventListener("click", loadDirectoryStudents);
+      }
+    };
+
+    filterButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        filterButtons.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const label = btn.textContent.trim();
+        dirState.filter = label.toLowerCase() === "all students" ? "all" : label;
+        dirState.page = 1;
+        loadDirectoryStudents();
+      });
+    });
+
+    let dirDebounce;
+    searchInput?.addEventListener("input", () => {
+      clearTimeout(dirDebounce);
+      dirDebounce = setTimeout(() => {
+        dirState.search = searchInput.value;
+        dirState.page = 1;
+        loadDirectoryStudents();
+      }, 250);
+    });
+
+    searchInput?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        clearTimeout(dirDebounce);
+        dirState.search = searchInput.value;
+        dirState.page = 1;
+        loadDirectoryStudents();
+      }
+    });
+
+    searchBtn?.addEventListener("click", () => {
+      clearTimeout(dirDebounce);
+      dirState.search = searchInput ? searchInput.value : "";
+      dirState.page = 1;
+      loadDirectoryStudents();
+    });
+
+    loadDirectoryStudents();
+  }
 
   setupButtonFilters({
     filters: ".project-filter button",
@@ -1973,7 +2281,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const token = getToken();
         try {
-          const rawRes = await fetch(`${API_BASE}/certificates${id ? `/${id}` : ""}`, {
+          const rawRes = await fetch(`${API_BASE_URL}/certificates${id ? `/${id}` : ""}`, {
             method: id ? "PUT" : "POST",
             headers: token ? { Authorization: `Bearer ${token}` } : {},
             body: formData,
@@ -2076,7 +2384,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         toast("Loading certificate document...");
         try {
-          const response = await fetch(`${API_BASE}/certificates/${id}/file`, {
+          const response = await fetch(`${API_BASE_URL}/certificates/${id}/file`, {
             headers: { Authorization: `Bearer ${token}` },
           });
           if (!response.ok) {
@@ -2576,7 +2884,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     try {
-      const rawRes = await fetch(`${API_BASE}/resumes`, {
+      const rawRes = await fetch(`${API_BASE_URL}/resumes`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
         body: formData,
@@ -2699,7 +3007,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         toast("Loading resume preview...");
         try {
-          const resp = await fetch(`${API_BASE}/resumes/${id}/file`, {
+          const resp = await fetch(`${API_BASE_URL}/resumes/${id}/file`, {
             headers: { Authorization: `Bearer ${token}` },
           });
           if (!resp.ok) {
@@ -2731,7 +3039,7 @@ document.addEventListener("DOMContentLoaded", function () {
           return;
         }
         try {
-          const resp = await fetch(`${API_BASE}/resumes/${id}/file?download=1`, {
+          const resp = await fetch(`${API_BASE_URL}/resumes/${id}/file?download=1`, {
             headers: { Authorization: `Bearer ${token}` },
           });
           if (!resp.ok) {
@@ -2947,78 +3255,156 @@ document.addEventListener("DOMContentLoaded", function () {
     if (profileAside) profileAside.hidden = true;
     if (footerLinks) footerLinks.hidden = true;
   } else if (page === "public-profile.html") {
-    const publicStudentId = new URLSearchParams(window.location.search).get("studentId");
-    if (publicStudentId && /^\d+$/.test(publicStudentId)) {
-      const setPadStat = (id, val) => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = String(val).padStart(2, "0");
-      };
+    const shareBtn = document.getElementById("publicShareBtn");
+    shareBtn?.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(window.location.href).then(() => toast("Public profile link copied!")).catch(() => {});
+      } else {
+        toast("Share this URL from your address bar.");
+      }
+    });
 
-      // Fetch public achievements without auth headers
-      fetch(`${API_BASE}/achievements/public/${encodeURIComponent(publicStudentId)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          const achList = document.getElementById("publicAchievementList");
-          const achs = data && data.success && Array.isArray(data.achievements) ? data.achievements : [];
-          setPadStat("statAchievements", achs.length);
-          if (achList) {
-            achList.innerHTML = achs.length
-              ? achs.slice(0, 5).map((a) => `
-                <div class="public-certificate" style="margin-bottom:8px">
-                  <div class="certificate-small-icon">★</div>
-                  <div>
-                    <h3>${escapeHTML(a.title)}</h3>
-                    <p>${escapeHTML(a.category)}${a.issuing_organization ? ` · ${escapeHTML(a.issuing_organization)}` : ""} · ${escapeHTML(a.achievement_date || "")}</p>
-                  </div>
-                  ${a.credential_url ? `<a href="${escapeHTML(a.credential_url)}" target="_blank" rel="noopener" style="font-size:0.75rem;color:var(--skl-primary);font-weight:600;text-decoration:none">Verify ↗</a>` : `<span>★ Earned</span>`}
-                </div>`).join("")
-              : `<p style="color:var(--skl-muted);font-size:0.85rem">No achievements added yet.</p>`;
-          }
-        })
-        .catch(() => {});
+    const rawStudentId = new URLSearchParams(window.location.search).get("studentId");
+    const renderProfileStatusBanner = (title, message) => {
+      const bioEl = document.getElementById("publicBio");
+      const nameEl = document.getElementById("publicName");
+      const topEl = document.getElementById("publicTopbarName");
+      const roleEl = document.getElementById("publicRole");
+      const colEl = document.getElementById("publicCollege");
+      if (topEl) topEl.textContent = title;
+      if (nameEl) nameEl.textContent = title;
+      if (roleEl) roleEl.textContent = "Unavailable";
+      if (colEl) colEl.textContent = "🔒 Skillora Privacy & Directory";
+      if (bioEl) {
+        bioEl.innerHTML = `${escapeHTML(message)} <br><br><a class="ss-btn secondary small" href="students.html">← Back to Student Directory</a>`;
+      }
+    };
 
-      // Fetch public projects without auth headers
-      fetch(`${API_BASE}/projects/public/${encodeURIComponent(publicStudentId)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          const projList = document.getElementById("publicProjectList");
-          const projs = data && data.success && Array.isArray(data.projects) ? data.projects : [];
-          setPadStat("statProjects", projs.length);
-          if (projList && projs.length) {
-            projList.innerHTML = projs.slice(0, 2).map((p) => `
-              <article class="public-project-card">
-                <div class="project-icon purple-project">📋</div>
-                <div class="public-project-content">
-                  <span>${escapeHTML(p.status)}</span>
-                  <h3>${escapeHTML(p.title)}</h3>
-                  <p>${escapeHTML(p.description || "")}</p>
-                  <div class="project-tech">${(p.technologies || "").split(",").filter(Boolean).map((t) => `<span>${escapeHTML(t.trim())}</span>`).join("")}</div>
-                </div>
-              </article>`).join("");
-          }
-        })
-        .catch(() => {});
+    if (rawStudentId !== null) {
+      if (!/^[1-9]\d*$/.test(rawStudentId)) {
+        renderProfileStatusBanner("Invalid Student Profile", "The requested student ID is invalid.");
+      } else {
+        const setPadStat = (id, val) => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = String(val).padStart(2, "0");
+        };
 
-      // Fetch public certificates without auth headers
-      fetch(`${API_BASE}/certificates/public/${encodeURIComponent(publicStudentId)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          const certList = document.getElementById("publicCertList");
-          const certs = data && data.success && Array.isArray(data.certificates) ? data.certificates : [];
-          setPadStat("statCerts", certs.length);
-          if (certList && certs.length) {
-            certList.innerHTML = certs.slice(0, 5).map((c) => `
-              <div class="public-certificate">
-                <div class="certificate-small-icon">🏅</div>
-                <div>
-                  <h3>${escapeHTML(c.title)}</h3>
-                  <p>${escapeHTML(c.issuing_organization || "")} · ${escapeHTML(c.issue_date || "")}</p>
-                </div>
-                <span>✓ Verified</span>
-              </div>`).join("");
-          }
-        })
-        .catch(() => {});
+        // Fetch complete public profile via scoped backend endpoint (no auth token, no private fields)
+        fetch(`${API_BASE_URL}/students/${encodeURIComponent(rawStudentId)}`)
+          .then(async (res) => {
+            const data = await res.json().catch(() => ({}));
+            if (res.status === 403) {
+              renderProfileStatusBanner("Private Profile", data.message || "This student profile is private.");
+              return;
+            }
+            if (!res.ok || !data.success || !data.student) {
+              renderProfileStatusBanner("Profile Not Found", data.message || "Student profile could not be found.");
+              return;
+            }
+
+            const st = data.student;
+            document.title = `${st.name} | Public Profile | Skillora`;
+            const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+            setText("publicTopbarName", st.name);
+            setText("publicName", st.name);
+            setText("publicRole", st.department ? `${st.department} Student` : "Student");
+            setText("publicCollege", `🎓 ${st.college || "Skillora Academy"}`);
+            setText("publicFooterName", st.name);
+            setText("publicFooterRole", st.department || "Skillora Member");
+
+            const publicAvatar = document.getElementById("publicAvatar");
+            if (publicAvatar) {
+              const verified = publicAvatar.querySelector(".profile-verified");
+              renderAvatar(publicAvatar, st);
+              if (verified) publicAvatar.appendChild(verified);
+            }
+
+            const tagsEl = document.getElementById("publicTags");
+            if (tagsEl) {
+              tagsEl.innerHTML = [
+                st.department || "Skillora Member",
+                "Verified Student",
+                "Public Portfolio"
+              ].map((t) => `<span>${escapeHTML(t)}</span>`).join("");
+            }
+
+            const bioEl = document.getElementById("publicBio");
+            if (bioEl) {
+              bioEl.textContent = st.bio || `${st.name} is exploring new skills and building projects on Skillora.`;
+            }
+
+            const skills = Array.isArray(data.skills) ? data.skills : [];
+            const projects = Array.isArray(data.projects) ? data.projects : [];
+            const certs = Array.isArray(data.certificates) ? data.certificates : [];
+            const achs = Array.isArray(data.achievements) ? data.achievements : [];
+
+            setPadStat("statSkillsCount", skills.length);
+            setPadStat("statProjects", projects.length);
+            setPadStat("statCerts", certs.length);
+            setPadStat("statAchievements", achs.length);
+
+            const skillList = document.getElementById("publicSkillList");
+            if (skillList) {
+              skillList.innerHTML = skills.length
+                ? skills.slice(0, 8).map((s) => `
+                  <div class="public-skill">
+                    <div class="public-skill-header"><span>${escapeHTML(s.name)}</span><strong>${Number(s.progress)}%</strong></div>
+                    <div class="public-progress"><div style="width:${Number(s.progress)}%"></div></div>
+                  </div>`).join("")
+                : `<div class="ss-empty"><strong>No public skills listed yet.</strong></div>`;
+            }
+
+            const projList = document.getElementById("publicProjectList");
+            if (projList) {
+              projList.innerHTML = projects.length
+                ? projects.slice(0, 4).map((p) => `
+                  <article class="public-project-card">
+                    <div class="project-icon purple-project">📋</div>
+                    <div class="public-project-content">
+                      <span>${escapeHTML(p.status)}</span>
+                      <h3>${escapeHTML(p.title)}</h3>
+                      <p>${escapeHTML(p.description || "")}</p>
+                      <div class="project-tech">${(p.technologies || "").split(",").filter(Boolean).map((t) => `<span>${escapeHTML(t.trim())}</span>`).join("")}</div>
+                    </div>
+                  </article>`).join("")
+                : `<div class="ss-empty"><strong>No public projects listed yet.</strong></div>`;
+            }
+
+            const certList = document.getElementById("publicCertList");
+            if (certList) {
+              certList.innerHTML = certs.length
+                ? certs.slice(0, 5).map((c) => `
+                  <div class="public-certificate">
+                    <div class="certificate-small-icon">🏅</div>
+                    <div>
+                      <h3>${escapeHTML(c.title)}</h3>
+                      <p>${escapeHTML(c.issuing_organization || "")} · ${escapeHTML(c.issue_date || "")}</p>
+                    </div>
+                    ${c.credential_url ? `<a href="${escapeHTML(c.credential_url)}" target="_blank" rel="noopener" style="font-size:0.75rem;color:var(--skl-primary);font-weight:600;text-decoration:none">Verify ↗</a>` : `<span>✓ Verified</span>`}
+                  </div>`).join("")
+                : `<div class="ss-empty"><strong>No public certificates listed yet.</strong></div>`;
+            }
+
+            const achList = document.getElementById("publicAchievementList");
+            if (achList) {
+              achList.innerHTML = achs.length
+                ? achs.slice(0, 5).map((a) => `
+                  <div class="public-certificate" style="margin-bottom:8px">
+                    <div class="certificate-small-icon">★</div>
+                    <div>
+                      <h3>${escapeHTML(a.title)}</h3>
+                      <p>${escapeHTML(a.category)}${a.issuing_organization ? ` · ${escapeHTML(a.issuing_organization)}` : ""} · ${escapeHTML(a.achievement_date || "")}</p>
+                    </div>
+                    ${a.credential_url ? `<a href="${escapeHTML(a.credential_url)}" target="_blank" rel="noopener" style="font-size:0.75rem;color:var(--skl-primary);font-weight:600;text-decoration:none">Verify ↗</a>` : `<span>★ Earned</span>`}
+                  </div>`).join("")
+                : `<p style="color:var(--skl-muted);font-size:0.85rem">No achievements added yet.</p>`;
+            }
+          })
+          .catch(() => {
+            renderProfileStatusBanner("Connection Error", "Could not load this student profile right now. Please try again later.");
+          });
+      }
     }
   }
 

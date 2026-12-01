@@ -1,4 +1,4 @@
-# Skillora Backend API (Stage 9: Resume Management)
+# Skillora Backend API (Stage 10: Student Directory & Public Profiles)
 
 Node.js + Express + MySQL backend service for **Skillora – Learn, Practice, Grow (Student Development Hub)**.
 
@@ -13,9 +13,9 @@ Student-Skill-Hub/
 │   │   ├── style.css
 │   │   └── skillora.css
 │   └── js/
-│       └── app.js              # Frontend client with resume, achievement, certificate, project, skill, profile & auth integration
+│       └── app.js              # Frontend client with directory, public profile, resume, achievement, certificate, project, skill, profile & auth integration
 ├── docs/                       # Project documentation
-├── index.html, resume.html...  # Frontend web pages
+├── index.html, students.html, public-profile.html... # Frontend web pages
 └── server/                     # Backend API Service
     ├── config/
     │   └── db.js               # MySQL pool & schema initialization with migrations
@@ -26,7 +26,8 @@ Student-Skill-Hub/
     │   ├── profileController.js# View & update profile, avatar upload controllers
     │   ├── projectsController.js# Project CRUD & public portfolio controllers
     │   ├── resumesController.js# Resume upload, primary selection & secure file streaming controllers
-    │   └── skillsController.js # Skills Matrix CRUD & statistics controllers
+    │   ├── skillsController.js # Skills Matrix CRUD & statistics controllers
+    │   └── studentsController.js # Public student directory search/filter/pagination & public profile controllers
     ├── middleware/
     │   ├── authMiddleware.js   # JWT authentication & session verification
     │   ├── errorMiddleware.js  # 404 & global error handling
@@ -37,7 +38,8 @@ Student-Skill-Hub/
     │   ├── projectModel.js     # Projects table queries & operations
     │   ├── resumeModel.js      # Resumes table queries & atomic primary toggle transactions
     │   ├── skillModel.js       # Skills table queries & metrics
-    │   └── userModel.js        # User database operations & profile queries
+    │   ├── studentModel.js     # Scoped public directory & public profile queries
+    │   └── userModel.js        # User database operations & profile visibility queries
     ├── routes/
     │   ├── achievementsRoutes.js # Student achievements route definitions
     │   ├── authRoutes.js       # Authentication route definitions
@@ -45,7 +47,8 @@ Student-Skill-Hub/
     │   ├── profileRoutes.js    # Student profile route definitions
     │   ├── projectsRoutes.js   # Student projects route definitions
     │   ├── resumesRoutes.js    # Student resume route definitions
-    │   └── skillsRoutes.js     # Skills Matrix route definitions
+    │   ├── skillsRoutes.js     # Skills Matrix route definitions
+    │   └── studentsRoutes.js   # Public student directory & public profile routes
     ├── uploads/
     │   ├── avatars/            # Uploaded student avatar images (Git-ignored)
     │   ├── certificates/       # Uploaded certificate documents (Git-ignored)
@@ -733,7 +736,51 @@ CREATE TABLE IF NOT EXISTS resumes (
 - **Headers:** `Authorization: Bearer <token>`
 - **Response:** Streams resume document with exact MIME type and ownership check (`401` unauthenticated, `404` non-owner).
 
-### 12. Student Logout
+### 12. Student Directory & Public Profiles (Stage 10)
+
+#### Visibility Setting (`users.is_public`)
+- `users.is_public` (`BOOLEAN NOT NULL DEFAULT TRUE`) controls whether a student appears in the Student Directory and public showcase endpoints.
+- Students can update `is_public` via `PUT /api/profile` or on `profile.html`.
+- When `is_public = FALSE`:
+  - Excluded from `GET /api/students`.
+  - Returns `403 Forbidden` on `GET /api/students/:id`, `GET /api/projects/public/:studentId`, `GET /api/certificates/public/:studentId`, and `GET /api/achievements/public/:studentId`.
+
+#### A. Retrieve Student Directory
+- **Route:** `GET /api/students`
+- **Query Parameters:**
+  - `search`: optional string matching name, department, college, or skill name
+  - `department`: optional department filter
+  - `skill`: optional skill filter
+  - `page`: optional positive integer (default `1`)
+  - `limit`: optional integer `1..50` (default `12`)
+- **Permitted Public Response Fields:** `id`, `name`, `department`, `college`, `bio`, `avatar_initials`, `profile_picture`, `created_at`, `projects_count`, `achievements_count`, `skills_count`, `skills`. (Never includes `email`, `password`, `resumes`, or tokens.)
+
+#### B. Retrieve Public Student Profile
+- **Route:** `GET /api/students/:id`
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "student": {
+      "id": 1,
+      "name": "Aarav Sharma",
+      "department": "Computer Science",
+      "college": "Skillora Academy",
+      "bio": "Building scalable web platforms.",
+      "avatar_initials": "AS",
+      "profile_picture": "/uploads/avatars/avatar-student-1.png",
+      "created_at": "2026-12-01T15:00:00.000Z"
+    },
+    "skills": [ ... ],
+    "projects": [ ... ],
+    "certificates": [ ... ],
+    "achievements": [ ... ],
+    "counts": { "skills": 3, "projects": 2, "certificates": 1, "achievements": 2 }
+  }
+  ```
+- **Error Responses:** `400 Bad Request` (invalid ID), `403 Forbidden` (private/hidden profile), `404 Not Found` (non-existent student).
+
+### 13. Student Logout
 - **Route:** `POST /api/auth/logout`
 - **Success Response (200 OK):**
   ```json
@@ -748,7 +795,7 @@ CREATE TABLE IF NOT EXISTS resumes (
 ## 🔒 Security Architecture
 
 1. **Authentication Enforcement:** All private endpoints (`/api/profile`, `/api/skills`, `/api/projects`, `/api/certificates`, `/api/achievements`, `/api/resumes`) strictly require a valid JWT token in `Authorization: Bearer <token>`.
-2. **Student Identity Isolation:** Profile queries, skills, projects, certificates, achievements, and resumes derive student identity strictly from verified token `req.user.id`. Students can never view, edit, delete, or download another student's private records (`WHERE id = ? AND user_id = ?`). Public endpoints (`/public/:studentId`) return only safe showcase fields and never expose `user_id`, tokens, or resumes.
+2. **Student Identity & Privacy Isolation:** Profile queries, skills, projects, certificates, achievements, and resumes derive student identity strictly from verified token `req.user.id`. Public directory and profile endpoints (`GET /api/students`, `GET /api/students/:id`, `/public/:studentId`) enforce `is_public = TRUE` on the server and never expose `email`, `password`, `user_id`, JWT tokens, `certificate_file` paths, or private `resumes`.
 3. **Private File Protection:** Certificate files (`uploads/certificates/`) and Resume files (`uploads/resumes/`) are NOT served through public static express middleware. They are strictly gated behind authenticated download routes (`GET /api/certificates/:id/file` and `GET /api/resumes/:id/file`), enforcing token authentication and student ownership.
 4. **Upload Validation & Sanitization:**
    - Certificates: PDF, JPEG, PNG, and WebP (max 5 MB).

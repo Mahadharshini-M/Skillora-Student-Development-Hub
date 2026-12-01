@@ -88,6 +88,12 @@
         <label for="profileBio">About me (optional)</label>
         <textarea id="profileBio" name="bio" rows="3" maxlength="300" placeholder="A short introduction about your learning goals"></textarea>
       </div>
+      <div class="ss-field">
+        <label style="display:flex;align-items:center;gap:8px;font-weight:500;cursor:pointer">
+          <input type="checkbox" id="profileIsPublic" name="is_public" checked style="width:auto;margin:0">
+          Show my profile in the public Student Directory
+        </label>
+      </div>
       <p class="ss-form-message" id="profileMessage" aria-live="polite"></p>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <button class="ss-btn" type="submit" id="saveProfileBtn">Save profile</button>

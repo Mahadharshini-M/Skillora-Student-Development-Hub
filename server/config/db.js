@@ -64,6 +64,7 @@ async function initDatabase() {
         bio TEXT DEFAULT NULL,
         avatar_initials VARCHAR(10) DEFAULT 'ST',
         profile_picture VARCHAR(255) DEFAULT NULL,
+        is_public BOOLEAN NOT NULL DEFAULT TRUE,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -71,11 +72,17 @@ async function initDatabase() {
 
     await pool.query(createUsersTableQuery);
 
-    // 5. Ensure profile_picture column exists on existing tables (backward-compatible migration)
+    // 5. Ensure profile_picture and is_public columns exist on existing tables (backward-compatible migrations)
     const [columns] = await pool.query("SHOW COLUMNS FROM users LIKE 'profile_picture'");
     if (columns.length === 0) {
       await pool.query("ALTER TABLE users ADD COLUMN profile_picture VARCHAR(255) DEFAULT NULL AFTER avatar_initials");
       console.log('[MySQL] Added profile_picture column to users table');
+    }
+
+    const [isPublicColumns] = await pool.query("SHOW COLUMNS FROM users LIKE 'is_public'");
+    if (isPublicColumns.length === 0) {
+      await pool.query("ALTER TABLE users ADD COLUMN is_public BOOLEAN NOT NULL DEFAULT TRUE AFTER profile_picture");
+      console.log('[MySQL] Added is_public column to users table');
     }
 
     // 6. Create skills table for Skills Matrix Management (Stage 5)

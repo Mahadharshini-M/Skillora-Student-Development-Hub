@@ -29,6 +29,10 @@ const updateProfileValidationRules = [
     .trim()
     .isLength({ max: 500 })
     .withMessage('Bio must not exceed 500 characters'),
+  body('is_public')
+    .optional()
+    .isBoolean()
+    .withMessage('Profile visibility (is_public) must be a boolean value'),
 ];
 
 // All profile endpoints require authentication
