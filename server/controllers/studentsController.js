@@ -28,13 +28,14 @@ async function getStudentsDirectory(req, res, next) {
       });
     }
 
-    const { search, department, skill, page, limit } = req.query;
+    const { search, department, skill, graduation_year, page, limit } = req.query;
 
     const [directoryData, stats] = await Promise.all([
       StudentModel.findPublicStudents({
         search,
         department,
         skill,
+        graduationYear: graduation_year,
         page,
         limit,
       }),

@@ -20,6 +20,10 @@ const directoryQueryValidation = [
     .trim()
     .isLength({ max: 100 })
     .withMessage('Skill filter must not exceed 100 characters'),
+  query('graduation_year')
+    .optional({ checkFalsy: true })
+    .isInt({ min: 1990, max: 2100 })
+    .withMessage('Graduation year filter must be between 1990 and 2100'),
   query('page')
     .optional()
     .isInt({ min: 1 })

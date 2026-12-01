@@ -60,7 +60,7 @@ async function updateProfile(req, res, next) {
       });
     }
 
-    const { name, department, college, bio, is_public } = req.body;
+    const { name, department, college, bio, is_public, graduation_year } = req.body;
 
     // Execute update strictly for the verified token's student ID
     const updatedStudent = await UserModel.updateProfile(req.user.id, {
@@ -69,6 +69,9 @@ async function updateProfile(req, res, next) {
       college,
       bio,
       isPublic: is_public !== undefined ? Boolean(is_public === true || is_public === 'true' || is_public === 1) : undefined,
+      graduationYear: graduation_year !== undefined
+        ? (graduation_year === '' || graduation_year === null ? null : parseInt(graduation_year, 10))
+        : undefined,
     });
 
     return res.status(200).json({

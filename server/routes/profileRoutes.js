@@ -33,6 +33,10 @@ const updateProfileValidationRules = [
     .optional()
     .isBoolean()
     .withMessage('Profile visibility (is_public) must be a boolean value'),
+  body('graduation_year')
+    .optional({ nullable: true, checkFalsy: true })
+    .isInt({ min: 1990, max: 2100 })
+    .withMessage('Graduation year must be between 1990 and 2100'),
 ];
 
 // All profile endpoints require authentication

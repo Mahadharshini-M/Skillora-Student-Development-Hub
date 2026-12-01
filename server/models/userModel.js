@@ -31,12 +31,13 @@ class UserModel {
       throw new Error('Database connection is not available');
     }
 
-    const query = 'SELECT id, name, email, department, college, bio, avatar_initials, profile_picture, is_public, created_at, updated_at FROM users WHERE id = ? LIMIT 1';
+    const query = 'SELECT id, name, email, department, college, bio, avatar_initials, profile_picture, is_public, graduation_year, created_at, updated_at FROM users WHERE id = ? LIMIT 1';
     const [rows] = await pool.query(query, [id]);
     if (rows.length === 0) return null;
     return {
       ...rows[0],
       is_public: rows[0].is_public !== undefined ? Boolean(rows[0].is_public) : true,
+      graduation_year: rows[0].graduation_year || null,
     };
   }
 
@@ -70,9 +71,10 @@ class UserModel {
    * @param {string} [profileData.bio]
    * @param {string} [profileData.avatarInitials]
    * @param {boolean} [profileData.isPublic]
+   * @param {number|null} [profileData.graduationYear]
    * @returns {Promise<object>} Updated user record
    */
-  static async updateProfile(id, { name, department, college, bio, avatarInitials, isPublic }) {
+  static async updateProfile(id, { name, department, college, bio, avatarInitials, isPublic, graduationYear }) {
     const pool = getPool();
     if (!pool) {
       throw new Error('Database connection is not available');
@@ -84,21 +86,22 @@ class UserModel {
     const userBio = bio !== undefined ? bio.trim() : null;
     const initials = avatarInitials || cleanName.split(/\s+/).slice(0, 2).map(n => n[0] || '').join('').toUpperCase() || 'ST';
 
+    const sets = ['name = ?', 'department = ?', 'college = ?', 'bio = ?', 'avatar_initials = ?'];
+    const params = [cleanName, userDept, userCollege, userBio, initials];
+
     if (isPublic !== undefined) {
-      const updateQuery = `
-        UPDATE users
-        SET name = ?, department = ?, college = ?, bio = ?, avatar_initials = ?, is_public = ?
-        WHERE id = ?
-      `;
-      await pool.query(updateQuery, [cleanName, userDept, userCollege, userBio, initials, Boolean(isPublic), id]);
-    } else {
-      const updateQuery = `
-        UPDATE users
-        SET name = ?, department = ?, college = ?, bio = ?, avatar_initials = ?
-        WHERE id = ?
-      `;
-      await pool.query(updateQuery, [cleanName, userDept, userCollege, userBio, initials, id]);
+      sets.push('is_public = ?');
+      params.push(Boolean(isPublic));
     }
+
+    if (graduationYear !== undefined) {
+      sets.push('graduation_year = ?');
+      params.push(graduationYear === null || graduationYear === '' ? null : parseInt(graduationYear, 10));
+    }
+
+    params.push(id);
+    const updateQuery = `UPDATE users SET ${sets.join(', ')} WHERE id = ?`;
+    await pool.query(updateQuery, params);
 
     return this.findById(id);
   }

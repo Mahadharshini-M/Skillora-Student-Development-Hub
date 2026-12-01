@@ -738,9 +738,10 @@ CREATE TABLE IF NOT EXISTS resumes (
 
 ### 12. Student Directory & Public Profiles (Stage 10)
 
-#### Visibility Setting (`users.is_public`)
+#### Visibility & Graduation Year (`users.is_public`, `users.graduation_year`)
 - `users.is_public` (`BOOLEAN NOT NULL DEFAULT TRUE`) controls whether a student appears in the Student Directory and public showcase endpoints.
-- Students can update `is_public` via `PUT /api/profile` or on `profile.html`.
+- `users.graduation_year` (`SMALLINT DEFAULT NULL`) optionally stores a student's graduation batch year (`1990–2100`, defaulting to `NULL` for existing records) and enables real `"2027 Batch"` filtering.
+- Students can update `is_public` and `graduation_year` via `PUT /api/profile` or on `profile.html`.
 - When `is_public = FALSE`:
   - Excluded from `GET /api/students`.
   - Returns `403 Forbidden` on `GET /api/students/:id`, `GET /api/projects/public/:studentId`, `GET /api/certificates/public/:studentId`, and `GET /api/achievements/public/:studentId`.
@@ -748,12 +749,13 @@ CREATE TABLE IF NOT EXISTS resumes (
 #### A. Retrieve Student Directory
 - **Route:** `GET /api/students`
 - **Query Parameters:**
-  - `search`: optional string matching name, department, college, or skill name
+  - `search`: optional string matching name, department, college, graduation year, or skill name
   - `department`: optional department filter
   - `skill`: optional skill filter
+  - `graduation_year`: optional integer (`1990–2100`) batch filter
   - `page`: optional positive integer (default `1`)
   - `limit`: optional integer `1..50` (default `12`)
-- **Permitted Public Response Fields:** `id`, `name`, `department`, `college`, `bio`, `avatar_initials`, `profile_picture`, `created_at`, `projects_count`, `achievements_count`, `skills_count`, `skills`. (Never includes `email`, `password`, `resumes`, or tokens.)
+- **Permitted Public Response Fields:** `id`, `name`, `department`, `college`, `bio`, `avatar_initials`, `profile_picture`, `graduation_year`, `created_at`, `projects_count`, `achievements_count`, `skills_count`, `skills`. (Never includes `email`, `password`, `resumes`, or tokens.)
 
 #### B. Retrieve Public Student Profile
 - **Route:** `GET /api/students/:id`

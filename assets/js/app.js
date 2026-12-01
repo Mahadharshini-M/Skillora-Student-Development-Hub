@@ -69,7 +69,10 @@ document.addEventListener("DOMContentLoaded", function () {
         department: user.department || "",
         college: user.college || "",
         bio: user.bio || "",
-        avatar_initials: user.avatar_initials || initials(user.name)
+        avatar_initials: user.avatar_initials || initials(user.name),
+        profile_picture: user.profile_picture || null,
+        is_public: user.is_public !== undefined ? Boolean(user.is_public) : true,
+        graduation_year: user.graduation_year || null
       };
       sessionStorage.setItem(SESSION_KEYS.user, JSON.stringify(safeUser));
       save(STORAGE.current, safeUser);
@@ -271,7 +274,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const src = user.profile_picture.startsWith("http") || user.profile_picture.startsWith("data:")
         ? user.profile_picture
         : `${API_BASE_URL.replace(/\/api\/?$/, "")}${user.profile_picture}`;
-      element.innerHTML = `<img src="${src}" alt="${escapeHTML(user.name || "Student")}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;">`;
+      element.innerHTML = `<img src="${escapeHTML(src)}" alt="${escapeHTML(user.name || "Student")}" data-fallback-initials="${escapeHTML(userInitials)}" onerror="this.parentElement.textContent=this.dataset.fallbackInitials" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;">`;
     } else {
       element.textContent = userInitials;
     }
@@ -815,6 +818,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const emailInput = document.getElementById("profileEmail");
         const deptInput = document.getElementById("profileDepartment");
         const collegeInput = document.getElementById("profileCollege");
+        const gradYearInput = document.getElementById("profileGradYear");
         const bioInput = document.getElementById("profileBio");
         const isPublicInput = document.getElementById("profileIsPublic");
 
@@ -822,6 +826,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (emailInput) emailInput.value = student.email || "";
         if (deptInput) deptInput.value = student.department || "";
         if (collegeInput) collegeInput.value = student.college || "";
+        if (gradYearInput) gradYearInput.value = student.graduation_year || "";
         if (bioInput) bioInput.value = student.bio || "";
         if (isPublicInput) isPublicInput.checked = student.is_public !== false;
 
@@ -846,6 +851,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const name = String(document.getElementById("profileName")?.value || "").trim();
       const department = String(document.getElementById("profileDepartment")?.value || "").trim();
       const college = String(document.getElementById("profileCollege")?.value || "").trim();
+      const gradYearRaw = String(document.getElementById("profileGradYear")?.value || "").trim();
       const bio = String(document.getElementById("profileBio")?.value || "").trim();
       const isPublicInput = document.getElementById("profileIsPublic");
 
@@ -863,6 +869,7 @@ document.addEventListener("DOMContentLoaded", function () {
         name,
         department,
         college,
+        graduation_year: gradYearRaw ? Number(gradYearRaw) : null,
         bio,
         is_public: isPublicInput ? isPublicInput.checked : undefined
       });
@@ -1569,14 +1576,14 @@ document.addEventListener("DOMContentLoaded", function () {
       const skillsHtml = (s.skills || []).slice(0, 4).map((sk) => `<span>${escapeHTML(sk)}</span>`).join("")
         || `<span>Skillora Member</span>`;
       const avatarContent = isReal && s.profile_picture
-        ? `<img src="${escapeHTML(s.profile_picture.startsWith("http") || s.profile_picture.startsWith("data:") ? s.profile_picture : `${API_BASE_URL.replace(/\/api\/?$/, "")}${s.profile_picture}`)}" alt="${escapeHTML(s.name)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`
+        ? `<img src="${escapeHTML(s.profile_picture.startsWith("http") || s.profile_picture.startsWith("data:") ? s.profile_picture : `${API_BASE_URL.replace(/\/api\/?$/, "")}${s.profile_picture}`)}" alt="${escapeHTML(s.name)}" data-fallback-initials="${escapeHTML(s.avatar_initials || initials(s.name))}" onerror="this.parentElement.textContent=this.dataset.fallbackInitials" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`
         : escapeHTML(s.avatar_initials || initials(s.name));
       const deptLabel = s.role || (s.department ? `${s.department}` : "Student");
       const collegeLabel = s.college || "Skillora Academy";
       const projCount = String(isReal ? (s.projects_count || 0) : s.projects).padStart(2, "0");
       const achCount = String(isReal ? (s.achievements_count || 0) : s.achievements).padStart(2, "0");
       const infoRowHtml = isReal
-        ? `<span>✦ ${Number(s.skills_count || (s.skills ? s.skills.length : 0))} Skills</span><span>◎ Public</span>`
+        ? `${s.graduation_year ? `<span>📅 ${escapeHTML(s.graduation_year)}</span>` : `<span>◎ Public</span>`}<span>✦ ${Number(s.skills_count || (s.skills ? s.skills.length : 0))} Skills</span>`
         : `<span>📅 ${escapeHTML(s.year)}</span><span>📍 ${escapeHTML(s.location)}</span>`;
 
       return `
@@ -1626,7 +1633,9 @@ document.addEventListener("DOMContentLoaded", function () {
       if (dirState.search.trim()) params.set("search", dirState.search.trim());
 
       const fLower = dirState.filter.toLowerCase();
-      if (fLower && fLower !== "all" && fLower !== "all students" && fLower !== "2027 batch") {
+      if (fLower === "2027 batch") {
+        params.set("graduation_year", "2027");
+      } else if (fLower && fLower !== "all" && fLower !== "all students") {
         params.set("department", dirState.filter);
       }
 
@@ -1635,9 +1644,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
-        const realStudents = fLower === "2027 batch"
-          ? []
-          : (Array.isArray(data.students) ? data.students : []);
+        const realStudents = Array.isArray(data.students) ? data.students : [];
         const pagination = data.pagination || { page: 1, totalPages: 1, total: realStudents.length };
         const matchedSamples = dirState.page === 1 ? filterCuratedSamples(dirState.search, dirState.filter) : [];
 
@@ -3323,10 +3330,11 @@ document.addEventListener("DOMContentLoaded", function () {
             const tagsEl = document.getElementById("publicTags");
             if (tagsEl) {
               tagsEl.innerHTML = [
+                st.graduation_year ? `Class of ${st.graduation_year}` : null,
                 st.department || "Skillora Member",
                 "Verified Student",
                 "Public Portfolio"
-              ].map((t) => `<span>${escapeHTML(t)}</span>`).join("");
+              ].filter(Boolean).map((t) => `<span>${escapeHTML(t)}</span>`).join("");
             }
 
             const bioEl = document.getElementById("publicBio");

@@ -1,120 +1,147 @@
-# Skillora – Learn, Practice, Grow 💜
+# Skillora – Learn, Practice, Grow
 
-### A Student Development Hub
+### Student Development Hub (Full-Stack Web Application)
 
-Skillora is a platform built with a simple idea in mind: every student's learning journey deserves a place where it can be organized and showcased.
-
-During college, students learn new skills, work on projects, earn certificates, participate in activities, and achieve many milestones. However, these accomplishments are often stored in different places, making them difficult to manage and present together.
-
-Skillora aims to bring these details into one organized space, helping students keep track of their growth and build a professional digital presence.
-
-## 🌟 What is Skillora?
-
-Skillora is a Student Development Hub where students can maintain their profiles, manage their technical skills, showcase projects, organize certificates and achievements, and manage their resumes.
-
-The goal is to make student development easier to track and accomplishments easier to present.
-
-## ✨ Key Features
-
-- **Student Dashboard:** Get an overview of your learning journey and development activities.
-- **Profile Management:** Maintain personal information and build your student profile.
-- **Skills Matrix:** Add technical skills and update your proficiency levels.
-- **Project Management:** Organize and showcase projects completed during your academic journey.
-- **Certificates:** Keep your certifications organized in one place.
-- **Achievements:** Maintain a record of academic and extracurricular accomplishments.
-- **Student Directory:** Explore student profiles through a directory.
-- **Public Profile:** Present your skills, projects, and achievements through a profile interface.
-- **Resume Management:** Manage your resume and make your professional information accessible.
-- **Registration and Login:** Create an account and access your personalized student space.
-
-## 📌 Modules
-
-Skillora consists of 12 main modules:
-
-1. Landing Page
-2. Student Registration
-3. Student Login
-4. Dashboard
-5. Profile Management
-6. Skills Matrix
-7. Projects
-8. Certificates
-9. Achievements
-10. Student Directory
-11. Public Profile
-12. Resume Management
-
-Each module focuses on a different part of student development while contributing to one centralized platform.
-
-## 🛠️ Technologies Used
-
-- HTML5 – Page structure
-- CSS3 – Styling and responsive layouts
-- Vanilla JavaScript – Application functionality and interactivity
-- LocalStorage – Browser-based account and student data storage
-- IndexedDB – Resume PDF storage
-
-## 🚀 Getting Started
-
-Follow these steps to run Skillora on your computer.
-
-**1. Clone the repository**
-
-```bash
-git clone https://github.com/Mahadharshini-M/Skillora-Student-Development-Hub.git
-```
-
-**2. Open the project folder**
-
-```bash
-cd Skillora-Student-Development-Hub
-```
-
-**3. Open the project in Visual Studio Code**
-
-```bash
-code .
-```
-
-**4. Run the application**
-
-Open `index.html` using the VS Code Live Server extension.
-
-The application will open in your browser, where you can explore the available modules.
-
-## 💡 What Makes Skillora Useful?
-
-Skillora brings different aspects of student development together instead of making students maintain their accomplishments across multiple disconnected places.
-
-It provides a structured way to record progress, organize work, and present achievements. It can also help students prepare a more complete picture of their abilities when applying for internships and career opportunities.
-
-## 🔮 Future Improvements
-
-Skillora is currently a frontend-based demonstration. There is plenty of scope to improve it further.
-
-Some of the improvements planned for the future include:
-
-- Backend development using Node.js and Express.js.
-- MySQL database integration.
-- Secure authentication and authorization.
-- Cloud-based document and resume storage.
-- Improved student profile sharing.
-- More advanced progress tracking and analytics.
-
-## ⚠️ Current Project Limitations
-
-This version uses browser storage to maintain demonstration data. Account and student information are stored in LocalStorage, while resume files are handled through IndexedDB.
-
-As a result, data is limited to the browser and origin where it was saved. It does not currently provide centralized database storage or automatic synchronization between devices.
-
-## 👩💻 About the Project
-
-Skillora was developed as a student project with the aim of making it easier to organize and showcase the different skills and accomplishments gained throughout college life.
-
-This project represents an effort to bring student learning, practice, and growth into one place.
-
-**Skillora – Learn. Practice. Grow.**
+Skillora is a full-stack **Student Development Hub** built to help students organize, track, and showcase their skills, projects, certificates, achievements, and career documents in one unified platform.
 
 ---
 
-⭐ If you find this project interesting, feel free to explore the repository and its features.
+## Architecture Overview
+
+Skillora uses a decoupled frontend + REST API backend architecture:
+
+- **Frontend:** HTML5, CSS3 (`assets/css/style.css`, `assets/css/skillora.css`), and Vanilla JavaScript (`assets/js/app.js`). Preserves a purple-indigo glassmorphism theme with responsive desktop, tablet, and mobile layouts.
+- **Backend:** Node.js + Express.js REST API (`server/server.js`) structured into `config/`, `models/`, `controllers/`, `routes/`, and `middleware/`.
+- **Database:** MySQL (`mysql2/promise` connection pool) with foreign-key relationships (`ON DELETE CASCADE`) and backward-compatible schema initialization in `server/config/db.js`.
+- **Authentication:** `bcrypt` password hashing (12 rounds) and JSON Web Tokens (`jsonwebtoken`) passed via `Authorization: Bearer <token>`.
+
+---
+
+## Project Structure
+
+```text
+Student-Skill-Hub/
+├── index.html                  # Landing page
+├── register.html               # Student registration
+├── login.html                  # Student login
+├── dashboard.html              # Authenticated student overview & stats
+├── profile.html                # Profile details, avatar upload, graduation year & visibility toggle
+├── skills.html                 # Skills matrix CRUD & proficiency progress sliders
+├── projects.html               # Student projects CRUD & status filters
+├── certificates.html           # Certificates CRUD & private PDF/image upload
+├── achievements.html           # Achievements timeline CRUD & category filters
+├── resume.html                 # Private resume upload (PDF/DOC/DOCX) & primary selection
+├── students.html               # Public Student Directory (search, filters, pagination)
+├── public-profile.html         # Public portfolio showcase (?studentId=<id> or curated ?student=<slug>)
+├── assets/
+│   ├── css/
+│   │   ├── style.css
+│   │   └── skillora.css
+│   ├── images/
+│   └── js/
+│       └── app.js
+├── docs/
+└── server/
+    ├── config/db.js
+    ├── controllers/            # auth, profile, skills, projects, certificates, achievements, resumes, students
+    ├── middleware/             # authMiddleware, uploadMiddleware, errorMiddleware
+    ├── models/                 # userModel, skillModel, projectModel, certificateModel, achievementModel, resumeModel, studentModel
+    ├── routes/                 # API route modules
+    ├── uploads/                # avatars/ (public static) & certificates/, resumes/ (private authenticated access only)
+    ├── .env.example
+    ├── package.json
+    ├── README.md               # Detailed API & database documentation
+    └── server.js
+```
+
+---
+
+## Implemented Modules (Stages 1–11)
+
+1. **Landing Page (`index.html`)** — Platform overview and navigation entry point.
+2. **Registration (`register.html`)** — Validated account creation (`POST /api/auth/register`) with duplicate email checks.
+3. **Login (`login.html`)** — Authenticated login (`POST /api/auth/login`), expired-session detection, and protected route redirects.
+4. **Dashboard (`dashboard.html`)** — Live MySQL stats for tracked skills, average progress, weekly missions, earned achievements, and primary resume status.
+5. **Profile Management (`profile.html`)** — Edit name, department, college, bio, optional graduation year, profile avatar upload, and directory visibility (`is_public`).
+6. **Skills Matrix (`skills.html`)** — Add, edit, update progress, and delete student skills with duplicate-name prevention.
+7. **Projects (`projects.html`)** — Add, edit, filter (`Completed`, `In Progress`, `Planned`), and delete projects with demo/GitHub links.
+8. **Certificates (`certificates.html`)** — Manage credentials and securely upload/view/replace PDF or image certificates.
+9. **Achievements (`achievements.html`)** — Timeline CRUD across Academic, Hackathon, Competition, Leadership, Certification, Sports, Extracurricular, and Other categories.
+10. **Resume Management (`resume.html`)** — Private multi-resume upload (`PDF`, `DOC`, `DOCX`, max 5 MB), primary resume selection, PDF preview, and authenticated download.
+11. **Student Directory (`students.html`)** — Live search (name, department, college, skills, graduation year), filters (`Computer Science`, `Information Technology`, `AI & Data Science`, `2027 Batch`), pagination, and curated sample cards.
+12. **Public Profile (`public-profile.html`)** — Scoped showcase displaying permitted public fields for real accounts (`?studentId=<id>`) and curated showcase profiles (`?student=<slug>`).
+
+---
+
+## Database Tables & Relationships
+
+All tables live in MySQL (`skillora_db` by default) and use `ON DELETE CASCADE` on `user_id` referencing `users(id)`:
+
+- `users`: `id`, `name`, `email` (UNIQUE), `password` (bcrypt hash), `department`, `college`, `bio`, `avatar_initials`, `profile_picture`, `is_public`, `graduation_year`, timestamps.
+- `skills`: `id`, `user_id` (FK, indexed), `name`, `category`, `proficiency_level`, `progress`, timestamps (`UNIQUE(user_id, name)`).
+- `projects`: `id`, `user_id` (FK, indexed), `title`, `description`, `technologies`, `project_url`, `github_url`, `status`, timestamps.
+- `certificates`: `id`, `user_id` (FK, indexed), `title`, `issuing_organization`, `issue_date`, `credential_id`, `credential_url`, `certificate_file`, timestamps.
+- `achievements`: `id`, `user_id` (FK, indexed), `title`, `description`, `category`, `achievement_date`, `issuing_organization`, `credential_url`, timestamps.
+- `resumes`: `id`, `user_id` (FK, indexed), `file_name`, `file_path`, `file_type`, `file_size`, `is_primary`, timestamps.
+
+---
+
+## API Endpoint Summary
+
+| Group | Endpoints | Access |
+|---|---|---|
+| **Health** | `GET /api/health` | Public |
+| **Auth** | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout` | Public / JWT |
+| **Profile** | `GET /api/profile`, `PUT /api/profile`, `POST /api/profile/avatar` | JWT Required |
+| **Skills** | `GET /api/skills`, `POST /api/skills`, `PUT /api/skills/:id`, `DELETE /api/skills/:id` | JWT Required |
+| **Projects** | `GET /api/projects`, `POST /api/projects`, `PUT /api/projects/:id`, `DELETE /api/projects/:id`, `GET /api/projects/public/:studentId` | JWT / Scoped Public |
+| **Certificates** | `GET /api/certificates`, `POST /api/certificates`, `PUT /api/certificates/:id`, `DELETE /api/certificates/:id`, `GET /api/certificates/:id/file`, `GET /api/certificates/public/:studentId` | JWT / Scoped Public |
+| **Achievements** | `GET /api/achievements`, `POST /api/achievements`, `PUT /api/achievements/:id`, `DELETE /api/achievements/:id`, `GET /api/achievements/public/:studentId` | JWT / Scoped Public |
+| **Resumes** | `GET /api/resumes`, `POST /api/resumes`, `PUT /api/resumes/:id/primary`, `DELETE /api/resumes/:id`, `GET /api/resumes/:id/file` | JWT Required (Private) |
+| **Directory & Profiles** | `GET /api/students`, `GET /api/students/:id` | Scoped Public (`is_public = TRUE`) |
+
+For detailed request/response payloads and security controls, see [server/README.md](server/README.md).
+
+---
+
+## Authentication, File Upload & Privacy Architecture
+
+- **Authentication Workflow:** Registration and login return a signed JWT stored in `sessionStorage` (`skillora_auth_token`). Protected HTML pages verify sessions via `GET /api/auth/me` on load and redirect expired/unauthenticated sessions to `login.html`.
+- **Upload Security:** Multer enforces MIME + file-extension allowlists and a 5 MB size cap, generates isolated filenames (`avatar-student-...`, `cert-student-...`, `resume-student-...`), and sanitizes filenames with `path.basename()`.
+- **Private File Isolation:** Only `uploads/avatars/` is served statically (`Cross-Origin-Resource-Policy: cross-origin`). `uploads/certificates/` and `uploads/resumes/` are **not** publicly served; downloads go exclusively through owner-verified authenticated endpoints (`GET /api/certificates/:id/file` and `GET /api/resumes/:id/file`).
+- **Directory & Public Profile Privacy:** Private emails, password hashes, resume metadata/files, and hidden accounts (`is_public = FALSE`) are never returned on directory or public showcase endpoints.
+
+---
+
+## Local Setup & Testing Instructions
+
+### 1. Prerequisites
+- Node.js v20+
+- MySQL Server (running locally on port `3306` or configured via `.env`)
+
+### 2. Configure & Start Backend
+```bash
+cd server
+npm install
+# Copy .env.example to .env and verify DB_HOST, DB_USER, DB_PASSWORD, DB_NAME, JWT_SECRET
+npm start
+```
+The backend initializes the `skillora_db` database and tables non-destructively on startup and listens on `http://localhost:5000`.
+
+### 3. Serve Frontend
+Serve the repository root (for example via VS Code Live Server or `npx http-server -p 5500`) and open `http://localhost:5500/index.html`.
+
+### 4. Syntax Checks
+```bash
+node -c assets/js/app.js
+node -c server/server.js
+```
+
+---
+
+## Known Limitations
+
+- Weekly Missions (`#goalForm` / `#goalList` on `dashboard.html`) use browser `localStorage` per signed-in email rather than a MySQL table.
+- `.doc` and `.docx` resumes download via authenticated fetch rather than rendering inline inside `<iframe>` previews (browser limitation).
+- Existing students created before adding `graduation_year` retain `graduation_year = NULL` until updated on `profile.html`, so batch filters only match accounts with that graduation year saved (plus curated demo profiles).
+- Rate limiting and HTTPS/TLS termination are not configured in the local Express server and should be handled before any public internet deployment.

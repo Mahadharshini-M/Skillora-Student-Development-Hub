@@ -103,6 +103,9 @@ async function register(req, res, next) {
         department: newUser.department,
         college: newUser.college,
         avatar_initials: newUser.avatar_initials,
+        profile_picture: null,
+        is_public: true,
+        graduation_year: null,
       },
     });
   } catch (error) {
@@ -175,6 +178,9 @@ async function login(req, res, next) {
         college: user.college,
         bio: user.bio,
         avatar_initials: user.avatar_initials,
+        profile_picture: user.profile_picture || null,
+        is_public: user.is_public !== undefined ? Boolean(user.is_public) : true,
+        graduation_year: user.graduation_year || null,
         created_at: user.created_at,
       },
     });

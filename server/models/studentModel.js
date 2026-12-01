@@ -16,7 +16,7 @@ class StudentModel {
    * @param {number} [options.limit=12]
    * @returns {Promise<object>}
    */
-  static async findPublicStudents({ search = '', department = '', skill = '', page = 1, limit = 12 } = {}) {
+  static async findPublicStudents({ search = '', department = '', skill = '', graduationYear = '', page = 1, limit = 12 } = {}) {
     const pool = getPool();
     if (!pool) throw new Error('Database connection is not available');
 
@@ -34,12 +34,13 @@ class StudentModel {
         u.name LIKE ?
         OR u.department LIKE ?
         OR u.college LIKE ?
+        OR CAST(u.graduation_year AS CHAR) LIKE ?
         OR EXISTS (
           SELECT 1 FROM skills s
           WHERE s.user_id = u.id AND s.name LIKE ?
         )
       )`);
-      params.push(likeTerm, likeTerm, likeTerm, likeTerm);
+      params.push(likeTerm, likeTerm, likeTerm, likeTerm, likeTerm);
     }
 
     const cleanDept = String(department || '').trim();
@@ -55,6 +56,12 @@ class StudentModel {
         WHERE s.user_id = u.id AND LOWER(s.name) LIKE LOWER(?)
       )`);
       params.push(`%${cleanSkill}%`);
+    }
+
+    const parsedYear = parseInt(graduationYear, 10);
+    if (parsedYear && parsedYear >= 1990 && parsedYear <= 2100) {
+      conditions.push('u.graduation_year = ?');
+      params.push(parsedYear);
     }
 
     const whereClause = conditions.join(' AND ');
@@ -75,6 +82,7 @@ class StudentModel {
         u.bio,
         u.avatar_initials,
         u.profile_picture,
+        u.graduation_year,
         u.created_at,
         (SELECT COUNT(*) FROM projects p WHERE p.user_id = u.id) AS projects_count,
         (SELECT COUNT(*) FROM achievements a WHERE a.user_id = u.id) AS achievements_count,
@@ -115,6 +123,7 @@ class StudentModel {
       bio: s.bio,
       avatar_initials: s.avatar_initials,
       profile_picture: s.profile_picture,
+      graduation_year: s.graduation_year || null,
       created_at: s.created_at,
       projects_count: Number(s.projects_count || 0),
       achievements_count: Number(s.achievements_count || 0),
@@ -170,7 +179,7 @@ class StudentModel {
     if (!pool) throw new Error('Database connection is not available');
 
     const [userRows] = await pool.query(
-      `SELECT id, name, department, college, bio, avatar_initials, profile_picture, is_public, created_at
+      `SELECT id, name, department, college, bio, avatar_initials, profile_picture, is_public, graduation_year, created_at
        FROM users
        WHERE id = ?
        LIMIT 1`,
@@ -192,6 +201,7 @@ class StudentModel {
       bio: userRow.bio,
       avatar_initials: userRow.avatar_initials,
       profile_picture: userRow.profile_picture,
+      graduation_year: userRow.graduation_year || null,
       created_at: userRow.created_at,
     };
 
