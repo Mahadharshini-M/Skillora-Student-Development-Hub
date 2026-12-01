@@ -217,8 +217,7 @@
             <div class="topbar-actions">
 
 
-                <a href="#"
-                   class="view-profile-btn">
+                <a href="#" class="view-profile-btn" id="addAchievementTopbarBtn">
 
                     + Add Achievement
 
@@ -369,8 +368,8 @@
 
                 <div>
 
-                    <strong>
-                        08
+                    <strong id="achStatTotal">
+                        00
                     </strong>
 
                     <span>
@@ -394,8 +393,8 @@
 
                 <div>
 
-                    <strong>
-                        03
+                    <strong id="achStatMajor">
+                        00
                     </strong>
 
                     <span>
@@ -419,8 +418,8 @@
 
                 <div>
 
-                    <strong>
-                        04
+                    <strong id="achStatCompetitions">
+                        00
                     </strong>
 
                     <span>
@@ -444,8 +443,8 @@
 
                 <div>
 
-                    <strong>
-                        03
+                    <strong id="achStatLeadership">
+                        00
                     </strong>
 
                     <span>
@@ -466,7 +465,7 @@
              FEATURED ACHIEVEMENT
              ================================================= -->
 
-        <section class="featured-achievement">
+        <section class="featured-achievement" id="featuredAchievementSection">
 
 
             <div class="featured-badge">
@@ -484,24 +483,24 @@
 
                 <div>
 
-                    <p class="featured-category">
+                    <p class="featured-category" id="featuredAchCategory">
                         ACADEMIC EXCELLENCE
                     </p>
 
 
-                    <h2>
+                    <h2 id="featuredAchTitle">
                         Continued First Rank Achievement
                     </h2>
 
 
-                    <p>
+                    <p id="featuredAchDesc">
                         Recognized for maintaining first rank through
                         consistent academic performance and dedication
                         to learning.
                     </p>
 
 
-                    <div class="featured-meta">
+                    <div class="featured-meta" id="featuredAchMeta">
 
                         <span>
                             ðŸ“… Academic Year 2025â€“26
@@ -521,11 +520,11 @@
 
             <div class="featured-number">
 
-                <strong>
+                <strong id="featuredAchRank">
                     #01
                 </strong>
 
-                <span>
+                <span id="featuredAchTag">
                     Academic
                 </span>
 
@@ -586,7 +585,7 @@
 
             <!-- TIMELINE -->
 
-            <div class="achievement-timeline">
+            <div class="achievement-timeline" id="achievementTimeline">
 
 
                 <!-- ACHIEVEMENT 1 -->
@@ -1077,8 +1076,8 @@
 
                 <div class="growth-item">
 
-                    <strong>
-                        04
+                    <strong id="achGrowthCompetitions">
+                        00
                     </strong>
 
                     <span>
@@ -1090,8 +1089,8 @@
 
                 <div class="growth-item">
 
-                    <strong>
-                        03
+                    <strong id="achGrowthLeadership">
+                        00
                     </strong>
 
                     <span>
@@ -1103,8 +1102,8 @@
 
                 <div class="growth-item">
 
-                    <strong>
-                        06+
+                    <strong id="achGrowthActivities">
+                        00
                     </strong>
 
                     <span>
@@ -1126,3 +1125,77 @@
             <div><span>Privacy</span><span>Help Center</span></div>
         </footer>
     </main>
+
+  <!-- ADD / EDIT ACHIEVEMENT MODAL -->
+  <div class="skl-modal-overlay" id="achievementModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="achievementModalTitle">
+    <div class="skl-modal">
+      <div class="skl-modal-header">
+        <h3 id="achievementModalTitle">Add Achievement</h3>
+        <button class="skl-modal-close" id="achModalClose" aria-label="Close">✕</button>
+      </div>
+      <div class="skl-modal-body">
+        <input type="hidden" id="achEditId">
+        <div class="ss-field">
+          <label for="achTitle">Achievement Title *</label>
+          <input id="achTitle" placeholder="e.g. Smart India Hackathon Finalist" maxlength="150" required>
+        </div>
+        <div class="ss-field">
+          <label for="achCategory">Category *</label>
+          <select id="achCategory" required>
+            <option value="Academic">Academic</option>
+            <option value="Hackathon">Hackathon</option>
+            <option value="Competition">Competition</option>
+            <option value="Leadership">Leadership</option>
+            <option value="Certification">Certification</option>
+            <option value="Sports">Sports</option>
+            <option value="Extracurricular">Extracurricular</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="ss-field">
+          <label for="achDate">Achievement Date *</label>
+          <input id="achDate" type="date" required>
+        </div>
+        <div class="ss-field">
+          <label for="achOrg">Issuing Organization (optional)</label>
+          <input id="achOrg" placeholder="e.g. Ministry of Education, ACM, University" maxlength="150">
+        </div>
+        <div class="ss-field">
+          <label for="achCredentialUrl">Credential / Verification URL (optional)</label>
+          <input id="achCredentialUrl" type="url" placeholder="https://example.com/verify/...">
+        </div>
+        <div class="ss-field">
+          <label for="achDesc">Description</label>
+          <textarea id="achDesc" rows="3" maxlength="2000" placeholder="Describe what you achieved, your role, or key outcomes"></textarea>
+        </div>
+        <p class="ss-form-message" id="achFormMsg" aria-live="polite"></p>
+        <div style="display:flex;gap:10px">
+          <button class="ss-btn" id="achSaveBtn" style="flex:1;justify-content:center">Save Achievement</button>
+          <button class="ss-btn secondary" id="achCancelBtn">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIRM DELETE ACHIEVEMENT MODAL -->
+  <div class="skl-modal-overlay" id="deleteAchievementModal" style="display:none" role="dialog" aria-modal="true">
+    <div class="skl-modal" style="max-width:400px">
+      <div class="skl-modal-header">
+        <h3>Delete Achievement</h3>
+        <button class="skl-modal-close" id="deleteAchClose" aria-label="Close">✕</button>
+      </div>
+      <div class="skl-modal-body" style="text-align:center">
+        <div style="font-size:2.5rem;margin-bottom:12px">🗑️</div>
+        <p style="color:var(--skl-muted);font-size:0.95rem">Are you sure you want to delete <strong id="deleteAchName"></strong>? This cannot be undone.</p>
+        <input type="hidden" id="deleteAchId">
+        <div style="display:flex;gap:10px;margin-top:20px">
+          <button class="ss-btn danger" id="deleteAchConfirm" style="flex:1;justify-content:center">Yes, delete</button>
+          <button class="ss-btn secondary" id="deleteAchCancel" style="flex:1;justify-content:center">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ss-toast" id="ssToast" role="status" aria-live="polite"></div>
+</body>
+</html>

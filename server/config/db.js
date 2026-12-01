@@ -137,6 +137,26 @@ async function initDatabase() {
 
     await pool.query(createCertificatesTableQuery);
 
+    // 9. Create achievements table for Achievements Management (Stage 8)
+    const createAchievementsTableQuery = `
+      CREATE TABLE IF NOT EXISTS achievements (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        title VARCHAR(150) NOT NULL,
+        description TEXT DEFAULT NULL,
+        category VARCHAR(50) NOT NULL,
+        achievement_date VARCHAR(50) NOT NULL,
+        issuing_organization VARCHAR(150) DEFAULT NULL,
+        credential_url VARCHAR(255) DEFAULT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_achievements_user_id (user_id),
+        CONSTRAINT fk_achievements_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `;
+
+    await pool.query(createAchievementsTableQuery);
+
     dbStatus = {
       connected: true,
       message: 'Connected successfully to MySQL',

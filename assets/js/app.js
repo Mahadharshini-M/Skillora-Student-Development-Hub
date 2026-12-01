@@ -200,6 +200,19 @@ document.addEventListener("DOMContentLoaded", function () {
     if (key) save(key, items);
   };
 
+  const ACH_KEY = () => {
+    const user = currentUser();
+    return user ? `ssh_demo_achievements_${user.email.toLowerCase()}` : null;
+  };
+  const getAchievements = () => {
+    const key = ACH_KEY();
+    return key ? read(key, []) : [];
+  };
+  const setAchievements = (items) => {
+    const key = ACH_KEY();
+    if (key) save(key, items);
+  };
+
   const escapeHTML = (value) =>
     String(value ?? "").replace(/[&<>"']/g, (char) => ({
       "&": "&amp;",
@@ -383,7 +396,8 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     const studentQueryParam = new URLSearchParams(window.location.search).get("student");
-    if (page === "public-profile.html" && !studentQueryParam) {
+    const studentIdQueryParam = new URLSearchParams(window.location.search).get("studentId");
+    if (page === "public-profile.html" && !studentQueryParam && !studentIdQueryParam) {
       const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
       setText("publicTopbarName", signedIn.name);
       setText("publicName", signedIn.name);
@@ -458,18 +472,43 @@ document.addEventListener("DOMContentLoaded", function () {
         renderPublicCerts(getCertificates());
       }
 
+      // Populate achievements
+      const achList = document.getElementById("publicAchievementList");
+      const renderPublicAchievements = (achievements) => {
+        if (!achList) return;
+        if (achievements && achievements.length) {
+          achList.innerHTML = achievements.slice(0, 5).map((a) => `
+            <div class="public-certificate" style="margin-bottom:8px">
+              <div class="certificate-small-icon">★</div>
+              <div>
+                <h3>${escapeHTML(a.title)}</h3>
+                <p>${escapeHTML(a.category)}${a.issuing_organization ? ` · ${escapeHTML(a.issuing_organization)}` : ""} · ${escapeHTML(a.achievement_date || "")}</p>
+              </div>
+              ${a.credential_url ? `<a href="${escapeHTML(a.credential_url)}" target="_blank" rel="noopener" style="font-size:0.75rem;color:var(--skl-primary);font-weight:600;text-decoration:none">Verify ↗</a>` : `<span>★ Earned</span>`}
+            </div>`).join("");
+        } else {
+          achList.innerHTML = `<p style="color:var(--skl-muted);font-size:0.85rem">No achievements added yet.</p>`;
+        }
+      };
+
+      if (achList) {
+        renderPublicAchievements(getAchievements());
+      }
+
       // Stats
       const u = currentUser();
       if (u) {
         const sk = read(`ssh_demo_skills_${u.email}`, []);
         const pr = read(`ssh_demo_projects_${u.email}`, []);
         const cr = getCertificates();
+        const ac = getAchievements();
         const setText2 = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val).padStart(2,"0"); };
         setText2("statSkillsCount", sk.length);
         setText2("statProjects", pr.length);
         setText2("statCerts", cr.length);
+        setText2("statAchievements", ac.length);
 
-        // Asynchronously sync projects & certificates from backend for logged in student
+        // Asynchronously sync projects, certificates & achievements from backend
         if (getToken()) {
           apiRequest("/projects", "GET").then((res) => {
             if (res.ok && res.data && res.data.projects) {
@@ -486,6 +525,20 @@ document.addEventListener("DOMContentLoaded", function () {
               renderPublicCerts(res.data.certificates);
             }
           });
+        }
+
+        // Load public achievements strictly via scoped public endpoint (without exposing auth tokens)
+        if (u.id) {
+          fetch(`${API_BASE}/achievements/public/${encodeURIComponent(u.id)}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+              if (data && data.success && Array.isArray(data.achievements)) {
+                setAchievements(data.achievements);
+                setText2("statAchievements", data.achievements.length);
+                renderPublicAchievements(data.achievements);
+              }
+            })
+            .catch(() => {});
         }
       }
     }
@@ -1180,6 +1233,51 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
 
+  function updateDashboardAchievements(freshAchievements = null, freshCategories = null) {
+    const achievements = freshAchievements || getAchievements();
+    const statAch = document.getElementById("statDashboardAchievements");
+    const statAchNote = document.getElementById("statDashboardAchNote");
+    const catContainer = document.getElementById("dashboardAchievementCategories");
+    const list = document.getElementById("dashboardAchievements");
+    const empty = document.getElementById("dashboardAchievementsEmpty");
+
+    if (statAch) statAch.textContent = achievements.length;
+
+    const categoryMap = freshCategories || achievements.reduce((acc, ach) => {
+      const cat = ach.category || "Other";
+      acc[cat] = (acc[cat] || 0) + 1;
+      return acc;
+    }, {});
+
+    const categoryEntries = Object.entries(categoryMap);
+    if (statAchNote) {
+      statAchNote.textContent = categoryEntries.length
+        ? `Top: ${categoryEntries.sort((a, b) => b[1] - a[1])[0][0]}`
+        : "Milestones & recognition";
+    }
+
+    if (catContainer) {
+      catContainer.innerHTML = categoryEntries.map(([cat, count]) =>
+        `<span class="ss-pill">${escapeHTML(cat)} · ${Number(count)}</span>`
+      ).join("");
+    }
+
+    if (list) {
+      if (empty) empty.hidden = achievements.length > 0;
+      list.innerHTML = achievements.slice(0, 4).map((ach) => `
+        <div class="ss-skill-card">
+          <div class="ss-skill-top">
+            <div>
+              <h3 class="ss-skill-name">${escapeHTML(ach.title)}</h3>
+              <div class="ss-skill-meta">${escapeHTML(ach.category)} · ${escapeHTML(ach.achievement_date || "")}${ach.issuing_organization ? ` · <strong>${escapeHTML(ach.issuing_organization)}</strong>` : ""}</div>
+            </div>
+            <span class="ss-pill">${escapeHTML(ach.category)}</span>
+          </div>
+          ${ach.description ? `<p style="margin:8px 0 0;font-size:0.84rem;color:var(--skl-muted)">${escapeHTML(ach.description)}</p>` : ""}
+        </div>`).join("");
+    }
+  }
+
   // Asynchronously synchronize dashboard stats from MySQL
   if (page === "dashboard.html" && getToken()) {
     apiRequest("/skills", "GET").then((res) => {
@@ -1188,9 +1286,17 @@ document.addEventListener("DOMContentLoaded", function () {
         updateDashboardStats(res.data.skills);
       }
     });
+
+    apiRequest("/achievements", "GET").then((res) => {
+      if (res.ok && res.data && res.data.achievements) {
+        setAchievements(res.data.achievements);
+        updateDashboardAchievements(res.data.achievements, res.data.stats ? res.data.stats.categories : null);
+      }
+    });
   }
 
   updateDashboardStats();
+  updateDashboardAchievements();
 
   // =======================================================
   // 12. REUSABLE SEARCH AND BUTTON FILTERS
@@ -1305,25 +1411,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   });
 
-  setupButtonFilters({
-    filters: ".achievement-filter button",
-    cards: ".achievement-timeline .achievement-item",
-    activeClass: "achievement-filter-active",
-    getCategory: (card) => {
-      const category = card.querySelector(".achievement-category");
-      return category ? category.textContent : "";
-    },
-    matchesFilter: (card, filter, category) => {
-      if (filter === "events") {
-        return category.includes("event") || category.includes("hackathon");
-      }
-      if (filter === "academic") {
-        return category.includes("academic") || category.includes("technical learning");
-      }
-      if (filter === "leadership") return category.includes("leadership");
-      return category.includes(filter);
-    }
-  });
+  // Static achievement filter replaced by dynamic Stage 8 handler in Section 12f
 
   // =======================================================
   // 12b. HAMBURGER MENU
@@ -1968,7 +2056,335 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // =======================================================
-  // 12f. RESUME STATUS ON PROFILE PAGE
+  // 12f. ACHIEVEMENTS CRUD (STAGE 8 BACKEND REST APIS)
+  // =======================================================
+  const achievementTimeline = document.getElementById("achievementTimeline");
+  const achievementModal = document.getElementById("achievementModal");
+  const achievementModalTitle = document.getElementById("achievementModalTitle");
+  const achEditId = document.getElementById("achEditId");
+  const achTitle = document.getElementById("achTitle");
+  const achCategory = document.getElementById("achCategory");
+  const achDate = document.getElementById("achDate");
+  const achOrg = document.getElementById("achOrg");
+  const achCredentialUrl = document.getElementById("achCredentialUrl");
+  const achDesc = document.getElementById("achDesc");
+  const achFormMsg = document.getElementById("achFormMsg");
+  const achSaveBtn = document.getElementById("achSaveBtn");
+  const deleteAchievementModal = document.getElementById("deleteAchievementModal");
+  const deleteAchName = document.getElementById("deleteAchName");
+  const deleteAchId = document.getElementById("deleteAchId");
+
+  function openAchievementModal(ach = null) {
+    if (!achievementModal) return;
+    if (ach) {
+      if (achievementModalTitle) achievementModalTitle.textContent = "Edit Achievement";
+      if (achEditId) achEditId.value = ach.id;
+      if (achTitle) achTitle.value = ach.title || "";
+      if (achCategory) achCategory.value = ach.category || "Academic";
+      if (achDate) {
+        const rawDate = String(ach.achievement_date || "").trim();
+        achDate.value = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : new Date().toISOString().slice(0, 10);
+      }
+      if (achOrg) achOrg.value = ach.issuing_organization || "";
+      if (achCredentialUrl) achCredentialUrl.value = ach.credential_url || "";
+      if (achDesc) achDesc.value = ach.description || "";
+    } else {
+      if (achievementModalTitle) achievementModalTitle.textContent = "Add Achievement";
+      if (achEditId) achEditId.value = "";
+      if (achTitle) achTitle.value = "";
+      if (achCategory) achCategory.value = "Academic";
+      if (achDate) achDate.value = new Date().toISOString().slice(0, 10);
+      if (achOrg) achOrg.value = "";
+      if (achCredentialUrl) achCredentialUrl.value = "";
+      if (achDesc) achDesc.value = "";
+    }
+    if (achFormMsg) achFormMsg.textContent = "";
+    achievementModal.style.display = "flex";
+  }
+
+  function closeAchievementModal() {
+    if (achievementModal) achievementModal.style.display = "none";
+    if (achFormMsg) achFormMsg.textContent = "";
+  }
+
+  function achievementColorMeta(category) {
+    const cat = String(category || "").toLowerCase();
+    if (cat === "academic" || cat === "certification") {
+      return { dot: "purple-dot", iconBox: "purple-achievement", icon: "★" };
+    }
+    if (cat === "leadership") {
+      return { dot: "gold-dot", iconBox: "gold-achievement", icon: "♙" };
+    }
+    if (cat === "hackathon" || cat === "competition") {
+      return { dot: "blue-dot", iconBox: "blue-achievement", icon: "◈" };
+    }
+    return { dot: "green-dot", iconBox: "green-achievement", icon: "✦" };
+  }
+
+  function renderAchievements() {
+    if (!achievementTimeline) return;
+    const achievements = getAchievements();
+
+    // Update top statistics & growth snapshot
+    const setT = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val).padStart(2, "0");
+    };
+
+    const competitionsCount = achievements.filter((a) =>
+      ["Hackathon", "Competition", "Sports"].includes(a.category)
+    ).length;
+    const leadershipCount = achievements.filter((a) => a.category === "Leadership").length;
+    const majorCount = achievements.filter((a) =>
+      ["Academic", "Hackathon", "Competition", "Leadership"].includes(a.category)
+    ).length;
+
+    setT("achStatTotal", achievements.length);
+    setT("achStatMajor", majorCount);
+    setT("achStatCompetitions", competitionsCount);
+    setT("achStatLeadership", leadershipCount);
+    setT("achGrowthCompetitions", competitionsCount);
+    setT("achGrowthLeadership", leadershipCount);
+    setT("achGrowthActivities", achievements.length);
+
+    // Update Featured Achievement banner with latest record
+    const featTitle = document.getElementById("featuredAchTitle");
+    const featCat = document.getElementById("featuredAchCategory");
+    const featDesc = document.getElementById("featuredAchDesc");
+    const featMeta = document.getElementById("featuredAchMeta");
+    const featRank = document.getElementById("featuredAchRank");
+    const featTag = document.getElementById("featuredAchTag");
+    if (achievements.length > 0) {
+      const top = achievements[0];
+      if (featCat) featCat.textContent = String(top.category || "ACHIEVEMENT").toUpperCase();
+      if (featTitle) featTitle.textContent = top.title;
+      if (featDesc) featDesc.textContent = top.description || "Recorded milestone in your student development journey.";
+      if (featMeta) {
+        featMeta.innerHTML = `
+          <span>📅 ${escapeHTML(top.achievement_date)}</span>
+          <span>★ ${escapeHTML(top.issuing_organization || top.category)}</span>
+        `;
+      }
+      if (featRank) featRank.textContent = "#01";
+      if (featTag) featTag.textContent = top.category;
+    } else if (featTitle) {
+      featCat.textContent = "MILESTONES";
+      featTitle.textContent = "Your Next Milestone Starts Here";
+      featDesc.textContent = "Add your academic honors, hackathon participations, leadership roles, and extracurricular awards.";
+      if (featMeta) featMeta.innerHTML = `<span>📅 Ready to track</span><span>★ Skillora Hub</span>`;
+      if (featRank) featRank.textContent = "00";
+      if (featTag) featTag.textContent = "Total";
+    }
+
+    // Apply category filter
+    const activeFilterBtn = document.querySelector(".achievement-filter button.achievement-filter-active");
+    const filterText = activeFilterBtn ? activeFilterBtn.textContent.trim().toLowerCase() : "all";
+
+    const filtered = filterText === "all"
+      ? achievements
+      : achievements.filter((a) => {
+          const cat = String(a.category || "").toLowerCase();
+          if (filterText === "academic") return cat === "academic" || cat === "certification";
+          if (filterText === "events") return ["hackathon", "competition", "sports", "extracurricular", "other"].includes(cat);
+          if (filterText === "leadership") return cat === "leadership";
+          return cat === filterText;
+        });
+
+    if (achievements.length === 0) {
+      achievementTimeline.innerHTML = `
+        <div class="ss-empty" style="margin-left:20px">
+          <strong>No achievements added yet.</strong>
+          Click "+ Add Achievement" to record your first milestone.
+        </div>`;
+      return;
+    }
+
+    if (filtered.length === 0) {
+      achievementTimeline.innerHTML = `
+        <div class="ss-empty" style="margin-left:20px">
+          <strong>No achievements match this filter.</strong>
+          Try selecting "All" or adding an achievement in this category.
+        </div>`;
+      return;
+    }
+
+    achievementTimeline.innerHTML = filtered.map((ach) => {
+      const styleMeta = achievementColorMeta(ach.category);
+      const yearOrDate = String(ach.achievement_date || "").trim();
+      const shortYear = /^\d{4}-\d{2}-\d{2}$/.test(yearOrDate) ? yearOrDate.slice(0, 4) : yearOrDate;
+
+      return `
+        <article class="achievement-item" data-achievement-id="${escapeHTML(ach.id)}">
+          <div class="timeline-dot ${styleMeta.dot}">${styleMeta.icon}</div>
+          <div class="achievement-date">
+            <strong>${escapeHTML(shortYear || "2026")}</strong>
+            <span>${escapeHTML(yearOrDate)}</span>
+          </div>
+          <div class="achievement-card">
+            <div class="achievement-card-icon ${styleMeta.iconBox}">${styleMeta.icon}</div>
+            <div class="achievement-card-content">
+              <span class="achievement-category">${escapeHTML(String(ach.category).toUpperCase())}</span>
+              <h3>${escapeHTML(ach.title)}</h3>
+              <p>${escapeHTML(ach.description || "Verified student achievement milestone.")}</p>
+              <div class="achievement-card-footer">
+                <span>🏛️ ${escapeHTML(ach.issuing_organization || "Skillora Milestone")}</span>
+                <span>📅 ${escapeHTML(ach.achievement_date)}</span>
+              </div>
+              <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+                ${ach.credential_url ? `<a class="ss-btn secondary small" href="${escapeHTML(ach.credential_url)}" target="_blank" rel="noopener">🔗 Verify</a>` : ""}
+                <button class="ss-btn secondary small" data-edit-achievement="${escapeHTML(ach.id)}">Edit</button>
+                <button class="ss-btn danger small" data-delete-achievement="${escapeHTML(ach.id)}" data-achievement-title="${escapeHTML(ach.title)}">Delete</button>
+              </div>
+            </div>
+          </div>
+        </article>`;
+    }).join("");
+  }
+
+  // Asynchronously fetch achievements from MySQL backend
+  const loadBackendAchievements = async () => {
+    if (!getToken()) return;
+    const res = await apiRequest("/achievements", "GET");
+    if (res.ok && res.data && res.data.achievements) {
+      setAchievements(res.data.achievements);
+      renderAchievements();
+    }
+  };
+
+  if (achievementTimeline) {
+    renderAchievements();
+    loadBackendAchievements();
+
+    document.getElementById("addAchievementTopbarBtn")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      openAchievementModal(null);
+    });
+
+    document.getElementById("achModalClose")?.addEventListener("click", closeAchievementModal);
+    document.getElementById("achCancelBtn")?.addEventListener("click", closeAchievementModal);
+    document.getElementById("deleteAchClose")?.addEventListener("click", () => {
+      if (deleteAchievementModal) deleteAchievementModal.style.display = "none";
+    });
+    document.getElementById("deleteAchCancel")?.addEventListener("click", () => {
+      if (deleteAchievementModal) deleteAchievementModal.style.display = "none";
+    });
+
+    achievementModal?.addEventListener("click", (e) => {
+      if (e.target === achievementModal) closeAchievementModal();
+    });
+    deleteAchievementModal?.addEventListener("click", (e) => {
+      if (e.target === deleteAchievementModal) deleteAchievementModal.style.display = "none";
+    });
+
+    achSaveBtn?.addEventListener("click", async () => {
+      const title = achTitle ? achTitle.value.trim() : "";
+      const category = achCategory ? achCategory.value.trim() : "";
+      const achievement_date = achDate ? achDate.value.trim() : "";
+      const issuing_organization = achOrg ? achOrg.value.trim() : "";
+      const credential_url = achCredentialUrl ? achCredentialUrl.value.trim() : "";
+      const description = achDesc ? achDesc.value.trim() : "";
+
+      if (!title || !category || !achievement_date) {
+        if (achFormMsg) achFormMsg.textContent = "Please fill in Title, Category, and Date (*).";
+        return;
+      }
+
+      const originalBtnText = achSaveBtn.textContent;
+      achSaveBtn.disabled = true;
+      achSaveBtn.textContent = "Saving...";
+
+      const id = achEditId ? achEditId.value : "";
+      const payload = {
+        title,
+        category,
+        achievement_date,
+        issuing_organization: issuing_organization || null,
+        credential_url: credential_url || null,
+        description: description || "",
+      };
+
+      const res = id
+        ? await apiRequest(`/achievements/${id}`, "PUT", payload)
+        : await apiRequest("/achievements", "POST", payload);
+
+      achSaveBtn.disabled = false;
+      achSaveBtn.textContent = originalBtnText;
+
+      if (!res.ok) {
+        if (achFormMsg) {
+          achFormMsg.textContent = res.data.errors && res.data.errors.length
+            ? res.data.errors[0].message
+            : (res.data.message || "Failed to save achievement.");
+        }
+        return;
+      }
+
+      const savedAch = res.data.achievement;
+      const list = getAchievements();
+      if (id) {
+        const idx = list.findIndex((a) => String(a.id) === String(id));
+        if (idx !== -1) list[idx] = savedAch;
+      } else {
+        list.unshift(savedAch);
+      }
+      setAchievements(list);
+
+      closeAchievementModal();
+      renderAchievements();
+      toast(id ? "Achievement updated successfully." : "Achievement added successfully.");
+    });
+
+    document.getElementById("deleteAchConfirm")?.addEventListener("click", async () => {
+      const id = deleteAchId?.value;
+      if (!id) return;
+
+      const confirmBtn = document.getElementById("deleteAchConfirm");
+      if (confirmBtn) confirmBtn.disabled = true;
+
+      const res = await apiRequest(`/achievements/${id}`, "DELETE");
+      if (confirmBtn) confirmBtn.disabled = false;
+
+      if (!res.ok) {
+        toast(res.data.message || "Failed to delete achievement.");
+        return;
+      }
+
+      setAchievements(getAchievements().filter((a) => String(a.id) !== String(id)));
+      renderAchievements();
+      toast("Achievement deleted successfully.");
+      if (deleteAchievementModal) deleteAchievementModal.style.display = "none";
+    });
+
+    achievementTimeline.addEventListener("click", (e) => {
+      const editBtn = e.target.closest("[data-edit-achievement]");
+      const delBtn = e.target.closest("[data-delete-achievement]");
+
+      if (editBtn) {
+        const ach = getAchievements().find((a) => String(a.id) === String(editBtn.dataset.editAchievement));
+        if (ach) openAchievementModal(ach);
+        return;
+      }
+
+      if (delBtn) {
+        if (deleteAchievementModal) {
+          deleteAchName.textContent = delBtn.dataset.achievementTitle || "this achievement";
+          deleteAchId.value = delBtn.dataset.deleteAchievement;
+          deleteAchievementModal.style.display = "flex";
+        }
+      }
+    });
+
+    document.querySelectorAll(".achievement-filter button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".achievement-filter button").forEach((b) => b.classList.remove("achievement-filter-active"));
+        btn.classList.add("achievement-filter-active");
+        renderAchievements();
+      });
+    });
+  }
+
+  // =======================================================
+  // 12g. RESUME STATUS ON PROFILE PAGE
   // =======================================================
   if (page === "profile.html" && signedIn) {
     const metaKey = `ssh_resume_meta_${signedIn.email.toLowerCase()}`;
@@ -2122,6 +2538,80 @@ document.addEventListener("DOMContentLoaded", function () {
     if (profileActions) profileActions.hidden = true;
     if (profileAside) profileAside.hidden = true;
     if (footerLinks) footerLinks.hidden = true;
+  } else if (page === "public-profile.html") {
+    const publicStudentId = new URLSearchParams(window.location.search).get("studentId");
+    if (publicStudentId && /^\d+$/.test(publicStudentId)) {
+      const setPadStat = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = String(val).padStart(2, "0");
+      };
+
+      // Fetch public achievements without auth headers
+      fetch(`${API_BASE}/achievements/public/${encodeURIComponent(publicStudentId)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const achList = document.getElementById("publicAchievementList");
+          const achs = data && data.success && Array.isArray(data.achievements) ? data.achievements : [];
+          setPadStat("statAchievements", achs.length);
+          if (achList) {
+            achList.innerHTML = achs.length
+              ? achs.slice(0, 5).map((a) => `
+                <div class="public-certificate" style="margin-bottom:8px">
+                  <div class="certificate-small-icon">★</div>
+                  <div>
+                    <h3>${escapeHTML(a.title)}</h3>
+                    <p>${escapeHTML(a.category)}${a.issuing_organization ? ` · ${escapeHTML(a.issuing_organization)}` : ""} · ${escapeHTML(a.achievement_date || "")}</p>
+                  </div>
+                  ${a.credential_url ? `<a href="${escapeHTML(a.credential_url)}" target="_blank" rel="noopener" style="font-size:0.75rem;color:var(--skl-primary);font-weight:600;text-decoration:none">Verify ↗</a>` : `<span>★ Earned</span>`}
+                </div>`).join("")
+              : `<p style="color:var(--skl-muted);font-size:0.85rem">No achievements added yet.</p>`;
+          }
+        })
+        .catch(() => {});
+
+      // Fetch public projects without auth headers
+      fetch(`${API_BASE}/projects/public/${encodeURIComponent(publicStudentId)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const projList = document.getElementById("publicProjectList");
+          const projs = data && data.success && Array.isArray(data.projects) ? data.projects : [];
+          setPadStat("statProjects", projs.length);
+          if (projList && projs.length) {
+            projList.innerHTML = projs.slice(0, 2).map((p) => `
+              <article class="public-project-card">
+                <div class="project-icon purple-project">📋</div>
+                <div class="public-project-content">
+                  <span>${escapeHTML(p.status)}</span>
+                  <h3>${escapeHTML(p.title)}</h3>
+                  <p>${escapeHTML(p.description || "")}</p>
+                  <div class="project-tech">${(p.technologies || "").split(",").filter(Boolean).map((t) => `<span>${escapeHTML(t.trim())}</span>`).join("")}</div>
+                </div>
+              </article>`).join("");
+          }
+        })
+        .catch(() => {});
+
+      // Fetch public certificates without auth headers
+      fetch(`${API_BASE}/certificates/public/${encodeURIComponent(publicStudentId)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const certList = document.getElementById("publicCertList");
+          const certs = data && data.success && Array.isArray(data.certificates) ? data.certificates : [];
+          setPadStat("statCerts", certs.length);
+          if (certList && certs.length) {
+            certList.innerHTML = certs.slice(0, 5).map((c) => `
+              <div class="public-certificate">
+                <div class="certificate-small-icon">🏅</div>
+                <div>
+                  <h3>${escapeHTML(c.title)}</h3>
+                  <p>${escapeHTML(c.issuing_organization || "")} · ${escapeHTML(c.issue_date || "")}</p>
+                </div>
+                <span>✓ Verified</span>
+              </div>`).join("");
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   // =======================================================

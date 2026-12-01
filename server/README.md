@@ -1,4 +1,4 @@
-# Skillora Backend API (Stage 7: Certificates Management)
+# Skillora Backend API (Stage 8: Achievements Management)
 
 Node.js + Express + MySQL backend service for **Skillora – Learn, Practice, Grow (Student Development Hub)**.
 
@@ -13,13 +13,14 @@ Student-Skill-Hub/
 │   │   ├── style.css
 │   │   └── skillora.css
 │   └── js/
-│       └── app.js              # Frontend client with certificate, project, skill, profile & auth integration
+│       └── app.js              # Frontend client with achievement, certificate, project, skill, profile & auth integration
 ├── docs/                       # Project documentation
-├── index.html, certificates.html... # Frontend web pages
+├── index.html, achievements.html... # Frontend web pages
 └── server/                     # Backend API Service
     ├── config/
     │   └── db.js               # MySQL pool & schema initialization with migrations
     ├── controllers/
+    │   ├── achievementsController.js # Achievements CRUD, stats & public portfolio controllers
     │   ├── authController.js   # Registration, login, session & logout controllers
     │   ├── certificatesController.js # Certificates CRUD & secure document download controllers
     │   ├── profileController.js# View & update profile, avatar upload controllers
@@ -30,11 +31,13 @@ Student-Skill-Hub/
     │   ├── errorMiddleware.js  # 404 & global error handling
     │   └── uploadMiddleware.js # Multer file upload & image/document validation
     ├── models/
+    │   ├── achievementModel.js # Achievements table queries & operations
     │   ├── certificateModel.js # Certificates table queries & operations
     │   ├── projectModel.js     # Projects table queries & operations
     │   ├── skillModel.js       # Skills table queries & metrics
     │   └── userModel.js        # User database operations & profile queries
     ├── routes/
+    │   ├── achievementsRoutes.js # Student achievements route definitions
     │   ├── authRoutes.js       # Authentication route definitions
     │   ├── certificatesRoutes.js # Student certificates route definitions
     │   ├── profileRoutes.js    # Student profile route definitions
@@ -512,7 +515,133 @@ npm start
   }
   ```
 
-### 10. Student Logout
+### 10. Student Achievements Management (Stage 8)
+
+#### Database Schema (`achievements`)
+```sql
+CREATE TABLE IF NOT EXISTS achievements (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  title VARCHAR(150) NOT NULL,
+  description TEXT DEFAULT NULL,
+  category VARCHAR(50) NOT NULL,
+  achievement_date VARCHAR(50) NOT NULL,
+  issuing_organization VARCHAR(150) DEFAULT NULL,
+  credential_url VARCHAR(255) DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_achievements_user_id (user_id),
+  CONSTRAINT fk_achievements_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+```
+
+Supported Categories: `Academic`, `Hackathon`, `Competition`, `Leadership`, `Certification`, `Sports`, `Extracurricular`, `Other`.
+
+#### A. Retrieve Student Achievements
+- **Route:** `GET /api/achievements`
+- **Headers:** `Authorization: Bearer <token>`
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "count": 1,
+    "achievements": [
+      {
+        "id": 1,
+        "user_id": 1,
+        "title": "Smart India Hackathon 2026 Winner",
+        "description": "Built an AI-assisted accessibility tool with real-time speech captioning.",
+        "category": "Hackathon",
+        "achievement_date": "2026-08-22",
+        "issuing_organization": "Ministry of Education",
+        "credential_url": "https://sih.example.com/verify/winner-2026",
+        "created_at": "2026-12-01T15:00:00.000Z",
+        "updated_at": "2026-12-01T15:00:00.000Z"
+      }
+    ],
+    "stats": {
+      "total": 1,
+      "categories": { "Hackathon": 1 }
+    }
+  }
+  ```
+
+#### B. Add a New Achievement
+- **Route:** `POST /api/achievements`
+- **Headers:** `Authorization: Bearer <token>`, `Content-Type: application/json`
+- **Payload:**
+  ```json
+  {
+    "title": "Smart India Hackathon 2026 Winner",
+    "description": "Built an AI-assisted accessibility tool.",
+    "category": "Hackathon",
+    "achievement_date": "2026-08-22",
+    "issuing_organization": "Ministry of Education",
+    "credential_url": "https://sih.example.com/verify/winner-2026"
+  }
+  ```
+- **Success Response (201 Created):**
+  ```json
+  {
+    "success": true,
+    "message": "Achievement added successfully!",
+    "achievement": { ... }
+  }
+  ```
+
+#### C. Update an Existing Achievement
+- **Route:** `PUT /api/achievements/:id`
+- **Headers:** `Authorization: Bearer <token>`, `Content-Type: application/json`
+- **Payload:**
+  ```json
+  {
+    "title": "Smart India Hackathon 2026 National Winner",
+    "category": "Competition",
+    "achievement_date": "2026-09-01"
+  }
+  ```
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "message": "Achievement updated successfully!",
+    "achievement": { ... }
+  }
+  ```
+
+#### D. Delete an Achievement
+- **Route:** `DELETE /api/achievements/:id`
+- **Headers:** `Authorization: Bearer <token>`
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "message": "Achievement \"Smart India Hackathon 2026 National Winner\" deleted successfully."
+  }
+  ```
+
+#### E. Public Portfolio Achievements
+- **Route:** `GET /api/achievements/public/:studentId`
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "count": 1,
+    "achievements": [
+      {
+        "id": 1,
+        "title": "Smart India Hackathon 2026 Winner",
+        "description": "Built an AI-assisted accessibility tool.",
+        "category": "Hackathon",
+        "achievement_date": "2026-08-22",
+        "issuing_organization": "Ministry of Education",
+        "credential_url": "https://sih.example.com/verify/winner-2026"
+      }
+    ]
+  }
+  ```
+
+### 11. Student Logout
 - **Route:** `POST /api/auth/logout`
 - **Success Response (200 OK):**
   ```json
@@ -526,8 +655,8 @@ npm start
 
 ## 🔒 Security Architecture
 
-1. **Authentication Enforcement:** All private endpoints (`/api/profile`, `/api/skills`, `/api/projects`, `/api/certificates`) strictly require a valid JWT token in `Authorization: Bearer <token>`.
-2. **Student Identity Isolation:** Profile queries, skills, projects, and certificates derive student identity strictly from verified token `req.user.id`. Students can never view, edit, delete, or download another student's certificates (`WHERE id = ? AND user_id = ?`).
+1. **Authentication Enforcement:** All private endpoints (`/api/profile`, `/api/skills`, `/api/projects`, `/api/certificates`, `/api/achievements`) strictly require a valid JWT token in `Authorization: Bearer <token>`.
+2. **Student Identity Isolation:** Profile queries, skills, projects, certificates, and achievements derive student identity strictly from verified token `req.user.id`. Students can never view, edit, delete, or download another student's records (`WHERE id = ? AND user_id = ?`). Public endpoints (`/public/:studentId`) return only safe showcase fields and never expose `user_id` or tokens.
 3. **Private File Protection:** Certificate files (`uploads/certificates/`) are NOT served through public static express middleware. They are strictly gated behind `GET /api/certificates/:id/file`, enforcing token authentication and student ownership.
 4. **Upload Validation & Sanitization:**
    - Supported MIME types strictly restricted: PDF (`application/pdf`), JPEG, PNG, and WebP.
@@ -535,5 +664,5 @@ npm start
    - File names are generated using sanitized timestamped unique IDs (`cert-student-${id}-${suffix}${ext}`).
    - Path traversal prevention using `path.basename` prevents directory escape attacks.
    - Replaced and deleted files are automatically unlinked from disk storage.
-5. **URL & Input Validation:** Project and credential URLs validate protocol (`http://` or `https://`) via express-validator.
+5. **URL, Date & Input Validation:** Project and credential URLs validate protocol (`http://` or `https://`), achievement categories validate against the supported enum list, and achievement dates validate real calendar dates via `express-validator`.
 6. **Data Protection:** Passwords and hashes are never returned by APIs or saved in client-side storage.

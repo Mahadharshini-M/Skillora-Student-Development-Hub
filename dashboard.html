@@ -53,7 +53,7 @@
   </div>
 
   <!-- STATS -->
-  <section class="ss-stats">
+  <section class="ss-stats" style="grid-template-columns:repeat(auto-fit, minmax(190px, 1fr))">
     <article class="ss-stat">
       <div class="ss-stat-label">Skills Tracked</div>
       <div class="ss-stat-value" id="statSkills">0</div>
@@ -68,6 +68,11 @@
       <div class="ss-stat-label">Missions Completed</div>
       <div class="ss-stat-value" id="statGoals">0/0</div>
       <div class="ss-stat-note" style="font-size:0.8rem;color:#9CA3AF;margin-top:4px">Small wins count</div>
+    </article>
+    <article class="ss-stat">
+      <div class="ss-stat-label">Achievements Earned</div>
+      <div class="ss-stat-value" id="statDashboardAchievements">0</div>
+      <div class="ss-stat-note" id="statDashboardAchNote" style="font-size:0.8rem;color:#9CA3AF;margin-top:4px">Milestones &amp; recognition</div>
     </article>
   </section>
 
@@ -112,6 +117,21 @@
         Add one small goal to get started.
       </div>
     </article>
+  </section>
+
+  <!-- RECENT ACHIEVEMENTS & CATEGORY BREAKDOWN -->
+  <section class="ss-card" style="margin-top:20px">
+    <div class="ss-section-head" style="margin:0 0 14px">
+      <div><p class="ss-eyebrow">Milestones &amp; Recognition</p><h2>Recent achievements</h2></div>
+      <a href="achievements.html" style="color:var(--skl-primary);font-weight:600;font-size:0.85rem;text-decoration:none">Manage →</a>
+    </div>
+    <div id="dashboardAchievementCategories" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px"></div>
+    <div id="dashboardAchievements" class="ss-skill-list"></div>
+    <div id="dashboardAchievementsEmpty" class="ss-empty">
+      <strong>No achievements recorded yet.</strong>
+      Add your academic awards, hackathons, leadership roles, or milestones.
+      <p style="margin-top:15px"><a class="ss-btn small" href="achievements.html">Add an achievement</a></p>
+    </div>
   </section>
 
 </div></main>
