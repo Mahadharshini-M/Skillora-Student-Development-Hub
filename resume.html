@@ -51,51 +51,56 @@
       <a class="ss-btn secondary" href="profile.html">← My Profile</a>
     </div>
 
-    <!-- UPLOAD AREA (shown when no resume) -->
+    <!-- UPLOAD AREA -->
     <section class="ss-card" id="uploadSection">
-      <p class="ss-eyebrow">Upload your resume</p>
-      <h2 style="margin:0 0 6px;color:var(--skl-dark)">Add your resume</h2>
-      <p class="ss-subtitle" style="margin-bottom:20px">PDF only · Maximum 5 MB · Stored securely in your browser.</p>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px">
+        <div>
+          <p class="ss-eyebrow">Upload your resume</p>
+          <h2 style="margin:0;color:var(--skl-dark)">Add your resume</h2>
+        </div>
+        <button class="ss-btn secondary small" type="button" id="hideUploadBtn" style="display:none">✕ Cancel</button>
+      </div>
+      <p class="ss-subtitle" style="margin-bottom:20px">PDF, DOC, or DOCX · Maximum 5 MB · Stored securely on your private account.</p>
 
       <div class="skl-resume-upload" id="dropZone">
         <div class="skl-resume-upload-icon">📄</div>
-        <h3>Drag &amp; drop your PDF here</h3>
-        <p>or click to browse files</p>
-        <input type="file" id="resumeFileInput" accept=".pdf,application/pdf" style="display:none">
+        <h3>Drag &amp; drop your resume here</h3>
+        <p>or click to browse PDF, DOC, or DOCX files</p>
+        <input type="file" id="resumeFileInput" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none">
         <button class="ss-btn" type="button" id="browseBtn">Browse Files</button>
       </div>
 
-      <p class="ss-form-message" id="uploadError" style="margin-top:12px"></p>
+      <label style="display:inline-flex;align-items:center;gap:8px;margin-top:14px;font-size:0.86rem;color:var(--skl-muted);cursor:pointer">
+        <input type="checkbox" id="setAsPrimaryCheckbox" checked>
+        Set uploaded resume as my primary resume
+      </label>
+
+      <p class="ss-form-message" id="uploadError" style="margin-top:12px" aria-live="polite"></p>
 
       <div id="uploadProgress" style="display:none;margin-top:16px">
         <div class="ss-progress"><span id="uploadProgressBar" style="width:0%"></span></div>
-        <p style="font-size:0.85rem;color:var(--skl-muted);margin-top:6px">Processing...</p>
+        <p style="font-size:0.85rem;color:var(--skl-muted);margin-top:6px">Uploading securely...</p>
       </div>
     </section>
 
-    <!-- RESUME INFO (shown when resume exists) -->
-    <section class="ss-card" id="resumeInfoSection" style="display:none">
-      <p class="ss-eyebrow">Your resume</p>
-      <div class="skl-resume-info">
-        <div class="skl-resume-file-info">
-          <h3 id="resumeFileName">resume.pdf</h3>
-          <span id="resumeFileMeta">0 KB · Uploaded today</span>
+    <!-- RESUME LIST / INFO (shown when resumes exist) -->
+    <section class="ss-card" id="resumeInfoSection" style="display:none;margin-top:20px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+        <div>
+          <p class="ss-eyebrow">Your resumes</p>
+          <h2 style="margin:0;font-size:1.1rem;color:var(--skl-dark)">Uploaded Career Documents (<span id="resumeTotalCount">0</span>)</h2>
         </div>
-        <div class="skl-resume-actions">
-          <button class="ss-btn small" id="previewBtn">👁 Preview</button>
-          <button class="ss-btn secondary small" id="downloadBtn">⬇ Download</button>
-          <button class="ss-btn secondary small" id="replaceBtn">🔄 Replace</button>
-          <button class="ss-btn danger small" id="deleteResumeBtn">🗑 Delete</button>
-        </div>
+        <button class="ss-btn small" type="button" id="showUploadBtn">＋ Upload Resume</button>
       </div>
-      <input type="file" id="replaceFileInput" accept=".pdf,application/pdf" style="display:none">
-      <p class="ss-form-message" id="replaceError" style="margin-top:8px"></p>
+
+      <div id="resumeList" style="display:flex;flex-direction:column;gap:12px"></div>
+      <p class="ss-form-message" id="resumeListMsg" style="margin-top:10px" aria-live="polite"></p>
     </section>
 
     <!-- PDF PREVIEW -->
     <section class="ss-card" id="previewSection" style="display:none;margin-top:20px">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
-        <h2 style="margin:0;font-size:1.1rem;color:var(--skl-dark)">Resume Preview</h2>
+        <h2 style="margin:0;font-size:1.1rem;color:var(--skl-dark)" id="previewTitle">Resume Preview</h2>
         <button class="ss-btn secondary small" id="closePreviewBtn">✕ Close</button>
       </div>
       <iframe id="resumePreviewFrame" class="skl-resume-preview" title="Resume preview"></iframe>
@@ -105,351 +110,34 @@
     <div class="ss-card" style="margin-top:20px;background:var(--skl-softer);border-color:rgba(108,60,225,0.1)">
       <p style="margin:0;font-size:0.85rem;color:var(--skl-muted)">
         🔒 <strong style="color:var(--skl-dark)">Privacy:</strong>
-        Your resume is stored locally in your browser using IndexedDB and is never uploaded to any server.
-        It is private to your account and not visible to other students.
-        A future backend integration will support secure server-side storage.
+        Your uploaded resumes are stored securely in your private account and served only through authenticated requests.
+        They are private to you and are never exposed on public profiles or accessible to other students.
       </p>
     </div>
 
   </div>
 </main>
 
+<!-- CONFIRM DELETE RESUME MODAL -->
+<div class="skl-modal-overlay" id="deleteResumeModal" style="display:none" role="dialog" aria-modal="true">
+  <div class="skl-modal" style="max-width:400px">
+    <div class="skl-modal-header">
+      <h3>Delete Resume</h3>
+      <button class="skl-modal-close" id="deleteResumeClose" aria-label="Close">✕</button>
+    </div>
+    <div class="skl-modal-body" style="text-align:center">
+      <div style="font-size:2.5rem;margin-bottom:12px">🗑️</div>
+      <p style="color:var(--skl-muted);font-size:0.95rem">Are you sure you want to delete <strong id="deleteResumeName"></strong>? This cannot be undone.</p>
+      <input type="hidden" id="deleteResumeId">
+      <div style="display:flex;gap:10px;margin-top:20px">
+        <button class="ss-btn danger" id="deleteResumeConfirm" style="flex:1;justify-content:center">Yes, delete</button>
+        <button class="ss-btn secondary" id="deleteResumeCancel" style="flex:1;justify-content:center">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="ss-toast" id="ssToast" role="status" aria-live="polite"></div>
-
-<script>
-(function () {
-  // Only run if user is logged in
-  const currentUserRaw = localStorage.getItem("ssh_demo_current_user");
-  if (!currentUserRaw) { location.replace("login.html"); return; }
-  const user = JSON.parse(currentUserRaw);
-  const email = user.email.toLowerCase();
-  const META_KEY = "ssh_resume_meta_" + email;
-  const DB_NAME = "skillora_resumes";
-  const STORE = "files";
-  const FILE_KEY = "resume_" + email;
-
-  let db = null;
-  let objectURL = null;
-
-  // Open IndexedDB
-  function openDB() {
-    if (db) return Promise.resolve(db);
-    if (!window.indexedDB) return Promise.reject(new Error("IndexedDB is unavailable."));
-
-    return new Promise((resolve, reject) => {
-      let request;
-      try {
-        request = indexedDB.open(DB_NAME);
-      } catch (error) {
-        reject(error);
-        return;
-      }
-
-      let settled = false;
-      request.onupgradeneeded = () => {
-        const database = request.result;
-        if (!database.objectStoreNames.contains(STORE)) database.createObjectStore(STORE);
-      };
-      request.onsuccess = () => {
-        if (settled) {
-          request.result.close();
-          return;
-        }
-        db = request.result;
-        db.onversionchange = () => {
-          db.close();
-          db = null;
-        };
-        settled = true;
-        resolve(db);
-      };
-      request.onerror = () => {
-        if (!settled) {
-          settled = true;
-          reject(request.error || new Error("Could not open resume storage."));
-        }
-      };
-      request.onblocked = () => {
-        if (!settled) {
-          settled = true;
-          reject(new Error("Resume storage is blocked by another open Skillora tab."));
-        }
-      };
-    });
-  }
-
-  function runTransaction(mode, operation) {
-    return openDB().then((database) => new Promise((resolve, reject) => {
-      let result;
-      let request;
-      let transaction;
-      try {
-        transaction = database.transaction(STORE, mode);
-        transaction.oncomplete = () => resolve(result);
-        transaction.onerror = () => reject(transaction.error || new Error("Resume storage failed."));
-        transaction.onabort = () => reject(transaction.error || new Error("Resume storage was interrupted."));
-        request = operation(transaction.objectStore(STORE));
-        if (request) request.onsuccess = () => { result = request.result; };
-      } catch (error) {
-        if (transaction) transaction.abort();
-        reject(error);
-      }
-    }));
-  }
-
-  function saveFile(file, cb, errorId = "uploadError") {
-    const record = {
-      ownerEmail: email,
-      blob: file,
-      name: file.name,
-      size: file.size,
-      type: file.type,
-      uploadedAt: new Date().toISOString()
-    };
-    runTransaction("readwrite", (store) => store.put(record, FILE_KEY))
-      .then(() => cb && cb())
-      .catch(() => {
-        const progress = document.getElementById("uploadProgress");
-        const bar = document.getElementById("uploadProgressBar");
-        if (progress) progress.style.display = "none";
-        if (bar) bar.style.width = "0%";
-        showError(errorId, "Failed to save the resume in this browser.");
-      });
-  }
-
-  function loadFile(cb, errorId = "uploadError") {
-    runTransaction("readonly", (store) => store.get(FILE_KEY))
-      .then((record) => {
-        if (record instanceof Blob) {
-          cb(record);
-        } else if (record && record.ownerEmail === email && record.blob instanceof Blob) {
-          cb(record.blob);
-        } else {
-          cb(null);
-        }
-      })
-      .catch(() => {
-        showError(errorId, "Could not read the resume from this browser.");
-        cb(null);
-      });
-  }
-
-  function deleteFile(cb, errorId = "uploadError") {
-    runTransaction("readwrite", (store) => store.delete(FILE_KEY))
-      .then(() => cb && cb())
-      .catch(() => showError(errorId, "Could not delete the resume from this browser."));
-  }
-
-  function saveMeta(file, errorId = "uploadError") {
-    const meta = {
-      ownerEmail: email,
-      name: file.name,
-      size: file.size,
-      type: file.type,
-      date: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
-      status: "Available"
-    };
-    try {
-      localStorage.setItem(META_KEY, JSON.stringify(meta));
-    } catch {
-      showError(errorId, "Resume stored, but its saved status could not be updated.");
-    }
-    return meta;
-  }
-
-  function loadMeta() {
-    try {
-      const meta = JSON.parse(localStorage.getItem(META_KEY));
-      return meta && (!meta.ownerEmail || meta.ownerEmail === email) ? meta : null;
-    } catch { return null; }
-  }
-
-  function showError(id, msg) {
-    const el = document.getElementById(id);
-    if (el) { el.textContent = msg; el.classList.remove("success"); }
-  }
-
-  function showSuccess(id, msg) {
-    const el = document.getElementById(id);
-    if (el) { el.textContent = msg; el.classList.add("success"); }
-  }
-
-  function toast(msg) {
-    const el = document.getElementById("ssToast");
-    if (!el) return;
-    el.textContent = msg;
-    el.classList.add("show");
-    setTimeout(() => el.classList.remove("show"), 2600);
-  }
-
-  async function validateFile(file, errorId) {
-    if (!file) return false;
-    if (!/\.pdf$/i.test(file.name)) {
-      showError(errorId, "Choose a file with a .pdf extension.");
-      return false;
-    }
-    if (file.type !== "application/pdf") {
-      showError(errorId, "The selected file must have the PDF file type.");
-      return false;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      showError(errorId, "File size must be 5 MB or less.");
-      return false;
-    }
-    try {
-      const signature = new Uint8Array(await file.slice(0, 5).arrayBuffer());
-      if (String.fromCharCode(...signature) !== "%PDF-") {
-        showError(errorId, "The selected file is not a valid PDF document.");
-        return false;
-      }
-    } catch {
-      showError(errorId, "Could not validate this file. Please choose another PDF.");
-      return false;
-    }
-    return true;
-  }
-
-  function showUploadSection() {
-    document.getElementById("uploadSection").style.display = "block";
-    document.getElementById("resumeInfoSection").style.display = "none";
-    document.getElementById("previewSection").style.display = "none";
-  }
-
-  function showInfoSection(meta) {
-    document.getElementById("uploadSection").style.display = "none";
-    document.getElementById("resumeInfoSection").style.display = "block";
-    document.getElementById("previewSection").style.display = "none";
-    document.getElementById("resumeFileName").textContent = meta.name;
-    const size = meta.size < 1024
-      ? `${meta.size} bytes`
-      : meta.size < 1024 * 1024
-        ? `${(meta.size / 1024).toFixed(1)} KB`
-        : `${(meta.size / (1024 * 1024)).toFixed(2)} MB`;
-    document.getElementById("resumeFileMeta").textContent =
-      `${meta.status || "Available"} · ${size} · Uploaded ${meta.date}`;
-  }
-
-  function revokeURL() {
-    if (objectURL) { URL.revokeObjectURL(objectURL); objectURL = null; }
-  }
-  window.addEventListener("pagehide", revokeURL);
-
-  async function processUpload(file, errorId) {
-    if (!await validateFile(file, errorId)) return;
-    const replacing = errorId === "replaceError" || !!loadMeta();
-    const errorElement = document.getElementById(errorId);
-    if (errorElement) errorElement.textContent = "";
-    const progress = document.getElementById("uploadProgress");
-    const bar = document.getElementById("uploadProgressBar");
-    if (!replacing && progress) progress.style.display = "block";
-    if (!replacing && bar) bar.style.width = "60%";
-
-    saveFile(file, () => {
-      const meta = saveMeta(file, errorId);
-      document.getElementById("resumePreviewFrame").src = "";
-      revokeURL();
-      if (bar) bar.style.width = "100%";
-      setTimeout(() => {
-        if (progress) progress.style.display = "none";
-        showInfoSection(meta);
-        if (bar) bar.style.width = "0%";
-        toast(replacing ? "Resume replaced successfully." : "Resume uploaded successfully.");
-      }, 400);
-    }, errorId);
-  }
-
-  // Init: check for existing resume
-  const existingMeta = loadMeta();
-  if (existingMeta) {
-    showInfoSection(existingMeta);
-  } else {
-    showUploadSection();
-  }
-
-  // Browse button
-  document.getElementById("browseBtn").addEventListener("click", () => {
-    document.getElementById("resumeFileInput").click();
-  });
-
-  document.getElementById("resumeFileInput").addEventListener("change", (e) => {
-    const file = e.target.files[0];
-    if (file) processUpload(file, "uploadError");
-    e.target.value = "";
-  });
-
-  // Drag and drop
-  const dropZone = document.getElementById("dropZone");
-  dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
-  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
-  dropZone.addEventListener("drop", (e) => {
-    e.preventDefault();
-    dropZone.classList.remove("dragover");
-    const file = e.dataTransfer.files[0];
-    if (file) processUpload(file, "uploadError");
-  });
-
-  // Preview
-  document.getElementById("previewBtn").addEventListener("click", () => {
-    loadFile((file) => {
-      if (!file) { toast("Resume file not found. Please re-upload."); return; }
-      revokeURL();
-      objectURL = URL.createObjectURL(file);
-      document.getElementById("resumePreviewFrame").src = objectURL;
-      document.getElementById("previewSection").style.display = "block";
-      document.getElementById("previewSection").scrollIntoView({ behavior: "smooth" });
-    }, "replaceError");
-  });
-
-  document.getElementById("closePreviewBtn").addEventListener("click", () => {
-    document.getElementById("previewSection").style.display = "none";
-    document.getElementById("resumePreviewFrame").src = "";
-    revokeURL();
-  });
-
-  // Download
-  document.getElementById("downloadBtn").addEventListener("click", () => {
-    loadFile((file) => {
-      if (!file) { toast("Resume file not found. Please re-upload."); return; }
-      revokeURL();
-      objectURL = URL.createObjectURL(file);
-      const a = document.createElement("a");
-      a.href = objectURL;
-      const meta = loadMeta();
-      a.download = meta ? meta.name : "resume.pdf";
-      a.click();
-      setTimeout(revokeURL, 1000);
-    }, "replaceError");
-  });
-
-  // Replace
-  document.getElementById("replaceBtn").addEventListener("click", () => {
-    document.getElementById("replaceFileInput").click();
-  });
-
-  document.getElementById("replaceFileInput").addEventListener("change", (e) => {
-    const file = e.target.files[0];
-    if (file) processUpload(file, "replaceError");
-    e.target.value = "";
-  });
-
-  // Delete
-  document.getElementById("deleteResumeBtn").addEventListener("click", () => {
-    if (!confirm("Delete your resume? This cannot be undone.")) return;
-    deleteFile(() => {
-      try {
-        localStorage.removeItem(META_KEY);
-      } catch {
-        showError("replaceError", "The file was deleted, but its saved status could not be cleared.");
-      }
-      revokeURL();
-      document.getElementById("resumePreviewFrame").src = "";
-      document.getElementById("previewSection").style.display = "none";
-      showUploadSection();
-      toast("Resume deleted.");
-    }, "replaceError");
-  });
-})();
-</script>
 
 </body>
 </html>

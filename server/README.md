@@ -1,4 +1,4 @@
-# Skillora Backend API (Stage 8: Achievements Management)
+# Skillora Backend API (Stage 9: Resume Management)
 
 Node.js + Express + MySQL backend service for **Skillora – Learn, Practice, Grow (Student Development Hub)**.
 
@@ -13,9 +13,9 @@ Student-Skill-Hub/
 │   │   ├── style.css
 │   │   └── skillora.css
 │   └── js/
-│       └── app.js              # Frontend client with achievement, certificate, project, skill, profile & auth integration
+│       └── app.js              # Frontend client with resume, achievement, certificate, project, skill, profile & auth integration
 ├── docs/                       # Project documentation
-├── index.html, achievements.html... # Frontend web pages
+├── index.html, resume.html...  # Frontend web pages
 └── server/                     # Backend API Service
     ├── config/
     │   └── db.js               # MySQL pool & schema initialization with migrations
@@ -25,15 +25,17 @@ Student-Skill-Hub/
     │   ├── certificatesController.js # Certificates CRUD & secure document download controllers
     │   ├── profileController.js# View & update profile, avatar upload controllers
     │   ├── projectsController.js# Project CRUD & public portfolio controllers
+    │   ├── resumesController.js# Resume upload, primary selection & secure file streaming controllers
     │   └── skillsController.js # Skills Matrix CRUD & statistics controllers
     ├── middleware/
     │   ├── authMiddleware.js   # JWT authentication & session verification
     │   ├── errorMiddleware.js  # 404 & global error handling
-    │   └── uploadMiddleware.js # Multer file upload & image/document validation
+    │   └── uploadMiddleware.js # Multer file upload & avatar/certificate/resume validation
     ├── models/
     │   ├── achievementModel.js # Achievements table queries & operations
     │   ├── certificateModel.js # Certificates table queries & operations
     │   ├── projectModel.js     # Projects table queries & operations
+    │   ├── resumeModel.js      # Resumes table queries & atomic primary toggle transactions
     │   ├── skillModel.js       # Skills table queries & metrics
     │   └── userModel.js        # User database operations & profile queries
     ├── routes/
@@ -42,10 +44,12 @@ Student-Skill-Hub/
     │   ├── certificatesRoutes.js # Student certificates route definitions
     │   ├── profileRoutes.js    # Student profile route definitions
     │   ├── projectsRoutes.js   # Student projects route definitions
+    │   ├── resumesRoutes.js    # Student resume route definitions
     │   └── skillsRoutes.js     # Skills Matrix route definitions
     ├── uploads/
     │   ├── avatars/            # Uploaded student avatar images (Git-ignored)
-    │   └── certificates/       # Uploaded certificate documents (Git-ignored)
+    │   ├── certificates/       # Uploaded certificate documents (Git-ignored)
+    │   └── resumes/            # Uploaded private student resumes (Git-ignored)
     ├── .env                    # Environment variables (private)
     ├── .env.example            # Environment variables template
     ├── .gitignore              # Ignores node_modules, .env, uploads, and logs
@@ -641,7 +645,95 @@ Supported Categories: `Academic`, `Hackathon`, `Competition`, `Leadership`, `Cer
   }
   ```
 
-### 11. Student Logout
+### 11. Student Resume Management (Stage 9)
+
+#### Database Schema (`resumes`)
+```sql
+CREATE TABLE IF NOT EXISTS resumes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  file_name VARCHAR(255) NOT NULL,
+  file_path VARCHAR(255) NOT NULL,
+  file_type VARCHAR(120) NOT NULL,
+  file_size INT NOT NULL,
+  is_primary BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_resumes_user_id (user_id),
+  CONSTRAINT fk_resumes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+```
+
+- **Supported Formats:** PDF (`.pdf`, `application/pdf`), Word DOC (`.doc`, `application/msword`), Word DOCX (`.docx`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`).
+- **Maximum Size:** 5 MB (`5 * 1024 * 1024` bytes).
+- **Single Primary Guarantee:** Managed atomically inside MySQL transactions so at most one resume per student can have `is_primary = TRUE`.
+
+#### A. List Student Resumes
+- **Route:** `GET /api/resumes`
+- **Headers:** `Authorization: Bearer <token>`
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "count": 1,
+    "primaryResume": {
+      "id": 1,
+      "user_id": 1,
+      "file_name": "Kiran_Verma_Resume.pdf",
+      "file_path": "/uploads/resumes/resume-student-1-1796139626.pdf",
+      "file_type": "application/pdf",
+      "file_size": 142500,
+      "is_primary": true,
+      "file_url": "/api/resumes/1/file"
+    },
+    "resumes": [ ... ]
+  }
+  ```
+
+#### B. Upload a New Resume
+- **Route:** `POST /api/resumes`
+- **Headers:** `Authorization: Bearer <token>`, `Content-Type: multipart/form-data`
+- **Form Fields:**
+  - `resume` (or `resume_file` / `file`): PDF, DOC, or DOCX file (max 5 MB, required)
+  - `is_primary`: optional boolean (`"true"` / `"false"`)
+- **Success Response (201 Created):**
+  ```json
+  {
+    "success": true,
+    "message": "Resume uploaded successfully!",
+    "resume": { ... }
+  }
+  ```
+
+#### C. Set Primary Resume
+- **Route:** `PUT /api/resumes/:id/primary`
+- **Headers:** `Authorization: Bearer <token>`
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "message": "\"Kiran_Verma_Resume.pdf\" is now set as your primary resume.",
+    "resume": { ... }
+  }
+  ```
+
+#### D. Delete a Resume
+- **Route:** `DELETE /api/resumes/:id`
+- **Headers:** `Authorization: Bearer <token>`
+- **Success Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "message": "Resume \"Kiran_Verma_Resume.pdf\" deleted successfully."
+  }
+  ```
+
+#### E. Securely Preview or Download Resume Document
+- **Route:** `GET /api/resumes/:id/file` (optional `?download=1` for attachment disposition)
+- **Headers:** `Authorization: Bearer <token>`
+- **Response:** Streams resume document with exact MIME type and ownership check (`401` unauthenticated, `404` non-owner).
+
+### 12. Student Logout
 - **Route:** `POST /api/auth/logout`
 - **Success Response (200 OK):**
   ```json
@@ -655,13 +747,13 @@ Supported Categories: `Academic`, `Hackathon`, `Competition`, `Leadership`, `Cer
 
 ## 🔒 Security Architecture
 
-1. **Authentication Enforcement:** All private endpoints (`/api/profile`, `/api/skills`, `/api/projects`, `/api/certificates`, `/api/achievements`) strictly require a valid JWT token in `Authorization: Bearer <token>`.
-2. **Student Identity Isolation:** Profile queries, skills, projects, certificates, and achievements derive student identity strictly from verified token `req.user.id`. Students can never view, edit, delete, or download another student's records (`WHERE id = ? AND user_id = ?`). Public endpoints (`/public/:studentId`) return only safe showcase fields and never expose `user_id` or tokens.
-3. **Private File Protection:** Certificate files (`uploads/certificates/`) are NOT served through public static express middleware. They are strictly gated behind `GET /api/certificates/:id/file`, enforcing token authentication and student ownership.
+1. **Authentication Enforcement:** All private endpoints (`/api/profile`, `/api/skills`, `/api/projects`, `/api/certificates`, `/api/achievements`, `/api/resumes`) strictly require a valid JWT token in `Authorization: Bearer <token>`.
+2. **Student Identity Isolation:** Profile queries, skills, projects, certificates, achievements, and resumes derive student identity strictly from verified token `req.user.id`. Students can never view, edit, delete, or download another student's private records (`WHERE id = ? AND user_id = ?`). Public endpoints (`/public/:studentId`) return only safe showcase fields and never expose `user_id`, tokens, or resumes.
+3. **Private File Protection:** Certificate files (`uploads/certificates/`) and Resume files (`uploads/resumes/`) are NOT served through public static express middleware. They are strictly gated behind authenticated download routes (`GET /api/certificates/:id/file` and `GET /api/resumes/:id/file`), enforcing token authentication and student ownership.
 4. **Upload Validation & Sanitization:**
-   - Supported MIME types strictly restricted: PDF (`application/pdf`), JPEG, PNG, and WebP.
-   - File size enforced at 5 MB maximum.
-   - File names are generated using sanitized timestamped unique IDs (`cert-student-${id}-${suffix}${ext}`).
+   - Certificates: PDF, JPEG, PNG, and WebP (max 5 MB).
+   - Resumes: PDF, DOC, and DOCX with matching extension and MIME type verification (max 5 MB).
+   - Server-generated unique filenames (`cert-student-...`, `resume-student-...`) completely isolate disk paths from user input.
    - Path traversal prevention using `path.basename` prevents directory escape attacks.
    - Replaced and deleted files are automatically unlinked from disk storage.
 5. **URL, Date & Input Validation:** Project and credential URLs validate protocol (`http://` or `https://`), achievement categories validate against the supported enum list, and achievement dates validate real calendar dates via `express-validator`.

@@ -213,6 +213,36 @@ document.addEventListener("DOMContentLoaded", function () {
     if (key) save(key, items);
   };
 
+  const RESUME_KEY = () => {
+    const user = currentUser();
+    return user ? `ssh_demo_resumes_${user.email.toLowerCase()}` : null;
+  };
+  const getResumes = () => {
+    const key = RESUME_KEY();
+    return key ? read(key, []) : [];
+  };
+  const setResumes = (items) => {
+    const key = RESUME_KEY();
+    if (key) save(key, items);
+  };
+
+  const formatFileSize = (bytes) => {
+    const b = Number(bytes || 0);
+    if (b < 1024) return `${b} bytes`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+    return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
+  const formatResumeExt = (fileName, fileType) => {
+    const name = String(fileName || "");
+    const dot = name.lastIndexOf(".");
+    if (dot !== -1) return name.slice(dot + 1).toUpperCase();
+    if (String(fileType).includes("pdf")) return "PDF";
+    if (String(fileType).includes("wordprocessingml")) return "DOCX";
+    if (String(fileType).includes("msword")) return "DOC";
+    return "FILE";
+  };
+
   const escapeHTML = (value) =>
     String(value ?? "").replace(/[&<>"']/g, (char) => ({
       "&": "&amp;",
@@ -1278,6 +1308,31 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
 
+  function updateDashboardResume(freshResumes = null) {
+    const resumes = freshResumes || getResumes();
+    const heading = document.getElementById("dashboardResumeHeading");
+    const text = document.getElementById("dashboardResumeText");
+    const btn = document.getElementById("dashboardResumeBtn");
+    if (!heading) return;
+
+    const primary = resumes.find((r) => r.is_primary) || resumes[0] || null;
+    if (primary) {
+      const extLabel = formatResumeExt(primary.file_name, primary.file_type);
+      const uploadedDate = primary.created_at ? new Date(primary.created_at).toLocaleDateString() : "Recently";
+      heading.textContent = primary.is_primary
+        ? `Primary resume: ${primary.file_name}`
+        : `Latest resume: ${primary.file_name}`;
+      if (text) {
+        text.textContent = `${primary.is_primary ? "★ Primary" : "Stored"} · ${extLabel} · ${formatFileSize(primary.file_size)} · Uploaded ${uploadedDate}`;
+      }
+      if (btn) btn.textContent = "Manage Resumes →";
+    } else {
+      heading.textContent = "No primary resume uploaded";
+      if (text) text.textContent = "Upload a PDF, DOC, or DOCX resume to keep your career profile ready.";
+      if (btn) btn.textContent = "Upload Resume →";
+    }
+  }
+
   // Asynchronously synchronize dashboard stats from MySQL
   if (page === "dashboard.html" && getToken()) {
     apiRequest("/skills", "GET").then((res) => {
@@ -1293,10 +1348,18 @@ document.addEventListener("DOMContentLoaded", function () {
         updateDashboardAchievements(res.data.achievements, res.data.stats ? res.data.stats.categories : null);
       }
     });
+
+    apiRequest("/resumes", "GET").then((res) => {
+      if (res.ok && res.data && res.data.resumes) {
+        setResumes(res.data.resumes);
+        updateDashboardResume(res.data.resumes);
+      }
+    });
   }
 
   updateDashboardStats();
   updateDashboardAchievements();
+  updateDashboardResume();
 
   // =======================================================
   // 12. REUSABLE SEARCH AND BUTTON FILTERS
@@ -2384,23 +2447,368 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // =======================================================
-  // 12g. RESUME STATUS ON PROFILE PAGE
+  // 12g. RESUME MANAGEMENT (STAGE 9 BACKEND REST APIS)
+  // =======================================================
+  const resumeListEl = document.getElementById("resumeList");
+  const uploadSection = document.getElementById("uploadSection");
+  const resumeInfoSection = document.getElementById("resumeInfoSection");
+  const dropZone = document.getElementById("dropZone");
+  const resumeFileInput = document.getElementById("resumeFileInput");
+  const browseBtn = document.getElementById("browseBtn");
+  const setAsPrimaryCheckbox = document.getElementById("setAsPrimaryCheckbox");
+  const uploadError = document.getElementById("uploadError");
+  const uploadProgress = document.getElementById("uploadProgress");
+  const uploadProgressBar = document.getElementById("uploadProgressBar");
+  const showUploadBtn = document.getElementById("showUploadBtn");
+  const hideUploadBtn = document.getElementById("hideUploadBtn");
+  const resumeTotalCount = document.getElementById("resumeTotalCount");
+  const resumeListMsg = document.getElementById("resumeListMsg");
+  const previewSection = document.getElementById("previewSection");
+  const previewTitle = document.getElementById("previewTitle");
+  const resumePreviewFrame = document.getElementById("resumePreviewFrame");
+  const closePreviewBtn = document.getElementById("closePreviewBtn");
+  const deleteResumeModal = document.getElementById("deleteResumeModal");
+  const deleteResumeName = document.getElementById("deleteResumeName");
+  const deleteResumeId = document.getElementById("deleteResumeId");
+
+  let activeResumeObjectUrl = null;
+  function revokeActiveResumeUrl() {
+    if (activeResumeObjectUrl) {
+      URL.revokeObjectURL(activeResumeObjectUrl);
+      activeResumeObjectUrl = null;
+    }
+  }
+  window.addEventListener("pagehide", revokeActiveResumeUrl);
+
+  function setResumeMessage(el, msg, isSuccess = false) {
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.toggle("success", Boolean(isSuccess));
+  }
+
+  function renderResumes() {
+    if (!resumeListEl) return;
+    const resumes = getResumes();
+    if (resumeTotalCount) resumeTotalCount.textContent = resumes.length;
+
+    if (resumes.length === 0) {
+      if (uploadSection) uploadSection.style.display = "block";
+      if (hideUploadBtn) hideUploadBtn.style.display = "none";
+      if (resumeInfoSection) resumeInfoSection.style.display = "none";
+      if (previewSection) previewSection.style.display = "none";
+      resumeListEl.innerHTML = "";
+      return;
+    }
+
+    if (resumeInfoSection) resumeInfoSection.style.display = "block";
+    if (uploadSection && hideUploadBtn) {
+      hideUploadBtn.style.display = uploadSection.style.display !== "none" ? "inline-flex" : "none";
+    }
+
+    resumeListEl.innerHTML = resumes.map((r) => {
+      const ext = formatResumeExt(r.file_name, r.file_type);
+      const isPdf = ext === "PDF";
+      const dateStr = r.created_at ? new Date(r.created_at).toLocaleDateString() : "Uploaded";
+
+      return `
+        <div class="skl-resume-info" data-resume-id="${escapeHTML(r.id)}">
+          <div class="skl-resume-file-info">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3>${escapeHTML(r.file_name)}</h3>
+              ${r.is_primary ? `<span class="ss-pill">★ Primary</span>` : ""}
+            </div>
+            <span>${escapeHTML(ext)} · ${escapeHTML(formatFileSize(r.file_size))} · Uploaded ${escapeHTML(dateStr)}</span>
+          </div>
+          <div class="skl-resume-actions">
+            ${isPdf ? `<button class="ss-btn small" type="button" data-preview-resume="${escapeHTML(r.id)}">👁 Preview</button>` : ""}
+            <button class="ss-btn secondary small" type="button" data-download-resume="${escapeHTML(r.id)}">⬇ Download</button>
+            ${!r.is_primary ? `<button class="ss-btn secondary small" type="button" data-primary-resume="${escapeHTML(r.id)}">★ Set Primary</button>` : ""}
+            <button class="ss-btn danger small" type="button" data-delete-resume="${escapeHTML(r.id)}" data-resume-name="${escapeHTML(r.file_name)}">🗑 Delete</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  async function loadBackendResumes() {
+    if (!getToken() || !resumeListEl) return;
+    const res = await apiRequest("/resumes", "GET");
+    if (res.ok && res.data && res.data.resumes) {
+      setResumes(res.data.resumes);
+      if (uploadSection && res.data.resumes.length > 0) {
+        uploadSection.style.display = "none";
+      }
+      renderResumes();
+    }
+  }
+
+  async function handleResumeUploadFile(file) {
+    if (!file) return;
+    setResumeMessage(uploadError, "");
+    setResumeMessage(resumeListMsg, "");
+
+    const allowedExts = [".pdf", ".doc", ".docx"];
+    const lowerName = file.name.toLowerCase();
+    const hasValidExt = allowedExts.some((ext) => lowerName.endsWith(ext));
+    if (!hasValidExt) {
+      setResumeMessage(uploadError, "Invalid file type. Only PDF, DOC, and DOCX resume files are allowed.");
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setResumeMessage(uploadError, "Resume file size must be 5 MB or less.");
+      return;
+    }
+
+    const token = getToken();
+    if (!token) {
+      setResumeMessage(uploadError, "Please sign in to upload your resume.");
+      return;
+    }
+
+    if (uploadProgress) uploadProgress.style.display = "block";
+    if (uploadProgressBar) uploadProgressBar.style.width = "60%";
+
+    const formData = new FormData();
+    formData.append("resume", file);
+    if (setAsPrimaryCheckbox && setAsPrimaryCheckbox.checked) {
+      formData.append("is_primary", "true");
+    }
+
+    try {
+      const rawRes = await fetch(`${API_BASE}/resumes`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+      const data = await rawRes.json().catch(() => ({}));
+
+      if (uploadProgressBar) uploadProgressBar.style.width = "100%";
+      setTimeout(() => {
+        if (uploadProgress) uploadProgress.style.display = "none";
+        if (uploadProgressBar) uploadProgressBar.style.width = "0%";
+      }, 250);
+
+      if (!rawRes.ok) {
+        setResumeMessage(uploadError, data.message || "Failed to upload resume.");
+        return;
+      }
+
+      if (uploadSection) uploadSection.style.display = "none";
+      await loadBackendResumes();
+      setResumeMessage(resumeListMsg, data.message || "Resume uploaded successfully!", true);
+      toast(data.message || "Resume uploaded successfully.");
+    } catch (err) {
+      if (uploadProgress) uploadProgress.style.display = "none";
+      if (uploadProgressBar) uploadProgressBar.style.width = "0%";
+      setResumeMessage(uploadError, "Network error while uploading resume.");
+    }
+  }
+
+  if (resumeListEl) {
+    renderResumes();
+    loadBackendResumes();
+
+    browseBtn?.addEventListener("click", () => resumeFileInput?.click());
+    resumeFileInput?.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (file) handleResumeUploadFile(file);
+      e.target.value = "";
+    });
+
+    dropZone?.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+    dropZone?.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone?.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      const file = e.dataTransfer.files[0];
+      if (file) handleResumeUploadFile(file);
+    });
+
+    showUploadBtn?.addEventListener("click", () => {
+      if (uploadSection) uploadSection.style.display = "block";
+      if (hideUploadBtn) hideUploadBtn.style.display = "inline-flex";
+      setResumeMessage(uploadError, "");
+      uploadSection?.scrollIntoView({ behavior: "smooth" });
+    });
+
+    hideUploadBtn?.addEventListener("click", () => {
+      if (uploadSection && getResumes().length > 0) {
+        uploadSection.style.display = "none";
+      }
+      setResumeMessage(uploadError, "");
+    });
+
+    closePreviewBtn?.addEventListener("click", () => {
+      if (previewSection) previewSection.style.display = "none";
+      if (resumePreviewFrame) resumePreviewFrame.src = "";
+      revokeActiveResumeUrl();
+    });
+
+    document.getElementById("deleteResumeClose")?.addEventListener("click", () => {
+      if (deleteResumeModal) deleteResumeModal.style.display = "none";
+    });
+    document.getElementById("deleteResumeCancel")?.addEventListener("click", () => {
+      if (deleteResumeModal) deleteResumeModal.style.display = "none";
+    });
+    deleteResumeModal?.addEventListener("click", (e) => {
+      if (e.target === deleteResumeModal) deleteResumeModal.style.display = "none";
+    });
+
+    document.getElementById("deleteResumeConfirm")?.addEventListener("click", async () => {
+      const id = deleteResumeId?.value;
+      if (!id) return;
+
+      const confirmBtn = document.getElementById("deleteResumeConfirm");
+      if (confirmBtn) confirmBtn.disabled = true;
+
+      const res = await apiRequest(`/resumes/${id}`, "DELETE");
+      if (confirmBtn) confirmBtn.disabled = false;
+
+      if (!res.ok) {
+        toast(res.data.message || "Failed to delete resume.");
+        return;
+      }
+
+      if (deleteResumeModal) deleteResumeModal.style.display = "none";
+      revokeActiveResumeUrl();
+      if (resumePreviewFrame) resumePreviewFrame.src = "";
+      if (previewSection) previewSection.style.display = "none";
+
+      await loadBackendResumes();
+      if (getResumes().length === 0) renderResumes();
+      toast(res.data.message || "Resume deleted successfully.");
+    });
+
+    resumeListEl.addEventListener("click", async (e) => {
+      const previewBtn = e.target.closest("[data-preview-resume]");
+      const downloadBtn = e.target.closest("[data-download-resume]");
+      const primaryBtn = e.target.closest("[data-primary-resume]");
+      const delBtn = e.target.closest("[data-delete-resume]");
+
+      if (previewBtn) {
+        const id = previewBtn.dataset.previewResume;
+        const resume = getResumes().find((r) => String(r.id) === String(id));
+        const token = getToken();
+        if (!token) {
+          toast("Please log in to preview your resume.");
+          return;
+        }
+        toast("Loading resume preview...");
+        try {
+          const resp = await fetch(`${API_BASE}/resumes/${id}/file`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            toast(err.message || "Failed to load resume.");
+            return;
+          }
+          const blob = await resp.blob();
+          revokeActiveResumeUrl();
+          activeResumeObjectUrl = URL.createObjectURL(blob);
+          if (previewTitle && resume) previewTitle.textContent = `Preview · ${resume.file_name}`;
+          if (resumePreviewFrame) resumePreviewFrame.src = activeResumeObjectUrl;
+          if (previewSection) {
+            previewSection.style.display = "block";
+            previewSection.scrollIntoView({ behavior: "smooth" });
+          }
+        } catch (err) {
+          toast("Error previewing resume.");
+        }
+        return;
+      }
+
+      if (downloadBtn) {
+        const id = downloadBtn.dataset.downloadResume;
+        const resume = getResumes().find((r) => String(r.id) === String(id));
+        const token = getToken();
+        if (!token) {
+          toast("Please log in to download your resume.");
+          return;
+        }
+        try {
+          const resp = await fetch(`${API_BASE}/resumes/${id}/file?download=1`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            toast(err.message || "Failed to download resume.");
+            return;
+          }
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = resume ? resume.file_name : "resume.pdf";
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (err) {
+          toast("Error downloading resume.");
+        }
+        return;
+      }
+
+      if (primaryBtn) {
+        const id = primaryBtn.dataset.primaryResume;
+        primaryBtn.disabled = true;
+        const res = await apiRequest(`/resumes/${id}/primary`, "PUT");
+        primaryBtn.disabled = false;
+        if (!res.ok) {
+          toast(res.data.message || "Failed to set primary resume.");
+          return;
+        }
+        await loadBackendResumes();
+        setResumeMessage(resumeListMsg, res.data.message || "Primary resume updated.", true);
+        toast(res.data.message || "Primary resume updated.");
+        return;
+      }
+
+      if (delBtn) {
+        if (deleteResumeModal) {
+          deleteResumeName.textContent = delBtn.dataset.resumeName || "this resume";
+          deleteResumeId.value = delBtn.dataset.deleteResume;
+          deleteResumeModal.style.display = "flex";
+        }
+      }
+    });
+  }
+
+  // =======================================================
+  // 12h. RESUME STATUS ON PROFILE PAGE
   // =======================================================
   if (page === "profile.html" && signedIn) {
-    const metaKey = `ssh_resume_meta_${signedIn.email.toLowerCase()}`;
-    const meta = read(metaKey, null);
     const heading = document.getElementById("resumeStatusHeading");
     const text = document.getElementById("resumeStatusText");
     const btn = document.getElementById("resumeActionBtn");
-    if (meta && heading) {
-      const size = meta.size < 1024
-        ? `${meta.size} bytes`
-        : meta.size < 1024 * 1024
-          ? `${(meta.size / 1024).toFixed(1)} KB`
-          : `${(meta.size / (1024 * 1024)).toFixed(2)} MB`;
-      heading.textContent = "Resume available";
-      if (text) text.textContent = `${meta.name} · ${size} · Uploaded ${meta.date} · ${meta.status || "Available"}`;
-      if (btn) btn.textContent = "Update Resume →";
+
+    const applyProfileResume = (resumes) => {
+      if (!heading) return;
+      const primary = resumes.find((r) => r.is_primary) || resumes[0] || null;
+      if (primary) {
+        const ext = formatResumeExt(primary.file_name, primary.file_type);
+        const dateStr = primary.created_at ? new Date(primary.created_at).toLocaleDateString() : "Uploaded";
+        heading.textContent = primary.is_primary ? "Primary resume available" : "Resume available";
+        if (text) {
+          text.textContent = `${primary.file_name} · ${ext} · ${formatFileSize(primary.file_size)} · Uploaded ${dateStr} · Private`;
+        }
+        if (btn) btn.textContent = "Manage Resumes →";
+      }
+    };
+
+    const cachedResumes = getResumes();
+    if (cachedResumes.length) applyProfileResume(cachedResumes);
+
+    if (getToken()) {
+      apiRequest("/resumes", "GET").then((res) => {
+        if (res.ok && res.data && res.data.resumes) {
+          setResumes(res.data.resumes);
+          applyProfileResume(res.data.resumes);
+        }
+      });
     }
   }
 

@@ -157,6 +157,25 @@ async function initDatabase() {
 
     await pool.query(createAchievementsTableQuery);
 
+    // 10. Create resumes table for Resume Management (Stage 9)
+    const createResumesTableQuery = `
+      CREATE TABLE IF NOT EXISTS resumes (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        file_name VARCHAR(255) NOT NULL,
+        file_path VARCHAR(255) NOT NULL,
+        file_type VARCHAR(120) NOT NULL,
+        file_size INT NOT NULL,
+        is_primary BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_resumes_user_id (user_id),
+        CONSTRAINT fk_resumes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `;
+
+    await pool.query(createResumesTableQuery);
+
     dbStatus = {
       connected: true,
       message: 'Connected successfully to MySQL',

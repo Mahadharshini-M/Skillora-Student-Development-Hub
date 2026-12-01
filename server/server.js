@@ -9,6 +9,7 @@ const skillsRoutes = require('./routes/skillsRoutes');
 const projectsRoutes = require('./routes/projectsRoutes');
 const certificatesRoutes = require('./routes/certificatesRoutes');
 const achievementsRoutes = require('./routes/achievementsRoutes');
+const resumesRoutes = require('./routes/resumesRoutes');
 const { notFoundHandler, errorHandler } = require('./middleware/errorMiddleware');
 
 // Load environment variables
@@ -82,6 +83,7 @@ app.use('/api/skills', skillsRoutes);
 app.use('/api/projects', projectsRoutes);
 app.use('/api/certificates', certificatesRoutes);
 app.use('/api/achievements', achievementsRoutes);
+app.use('/api/resumes', resumesRoutes);
 
 /**
  * Root Welcome Route
@@ -115,6 +117,11 @@ app.get('/', (req, res) => {
       addAchievement: 'POST /api/achievements',
       updateAchievement: 'PUT /api/achievements/:id',
       deleteAchievement: 'DELETE /api/achievements/:id',
+      getResumes: 'GET /api/resumes',
+      uploadResume: 'POST /api/resumes',
+      setPrimaryResume: 'PUT /api/resumes/:id/primary',
+      deleteResume: 'DELETE /api/resumes/:id',
+      getResumeFile: 'GET /api/resumes/:id/file',
     },
   });
 });
