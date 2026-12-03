@@ -21,9 +21,16 @@ async function authenticateToken(req, res, next) {
       });
     }
 
-    const secret = process.env.JWT_SECRET || 'skillora_default_jwt_secret_key';
+    const secret = process.env.JWT_SECRET;
+    if (process.env.NODE_ENV === 'production' && (!secret || secret.length < 16)) {
+      return res.status(500).json({
+        success: false,
+        message: 'Server authentication configuration error.',
+      });
+    }
+    const resolvedSecret = secret || 'skillora_default_jwt_secret_key';
 
-    jwt.verify(token, secret, async (err, decoded) => {
+    jwt.verify(token, resolvedSecret, async (err, decoded) => {
       if (err) {
         const isExpired = err.name === 'TokenExpiredError';
         return res.status(401).json({

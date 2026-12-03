@@ -6,11 +6,19 @@ const { getDbStatus } = require('../config/db');
 
 const BCRYPT_SALT_ROUNDS = 12;
 
+function getJwtSecret() {
+  const secret = process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === 'production' && (!secret || secret.length < 16)) {
+    throw new Error('JWT_SECRET environment variable must be securely configured in production.');
+  }
+  return secret || 'skillora_default_jwt_secret_key';
+}
+
 /**
  * Generate a signed JWT token for an authenticated student
  */
 function generateToken(user) {
-  const secret = process.env.JWT_SECRET || 'skillora_default_jwt_secret_key';
+  const secret = getJwtSecret();
   const expiresIn = process.env.JWT_EXPIRES_IN || '24h';
 
   return jwt.sign(

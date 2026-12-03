@@ -9,7 +9,12 @@ document.addEventListener("DOMContentLoaded", function () {
   // =======================================================
   // 1. REUSABLE STORAGE, SESSION & BACKEND API UTILITIES
   // =======================================================
-  const API_BASE_URL = window.SKILLORA_API_URL || "http://localhost:5000/api";
+  const isLocalHost =
+    ["localhost", "127.0.0.1", ""].includes(window.location.hostname) ||
+    window.location.protocol === "file:";
+  const PRODUCTION_API_URL = "/api";
+  const API_BASE_URL =
+    window.SKILLORA_API_URL || (isLocalHost ? "http://localhost:5000/api" : PRODUCTION_API_URL);
 
   const STORAGE = {
     users: "ssh_demo_users",
@@ -112,7 +117,7 @@ document.addEventListener("DOMContentLoaded", function () {
         status: 0,
         data: {
           success: false,
-          message: "Cannot connect to Skillora server. Please verify backend is running on http://localhost:5000."
+          message: "Cannot connect to Skillora server. Please check your network or verify the backend server is running."
         }
       };
     }
@@ -668,7 +673,7 @@ document.addEventListener("DOMContentLoaded", function () {
         } else if (res.status === 0) {
           setMessage(
             "registerMessage",
-            "Cannot connect to Skillora server. Please verify the backend is running on http://localhost:5000."
+            "Cannot connect to Skillora server. Please check your network or verify the backend server is running."
           );
         } else {
           setMessage(
@@ -745,7 +750,7 @@ document.addEventListener("DOMContentLoaded", function () {
         } else if (res.status === 0) {
           setMessage(
             "loginMessage",
-            "Cannot connect to Skillora server. Please verify the backend is running on http://localhost:5000."
+            "Cannot connect to Skillora server. Please check your network or verify the backend server is running."
           );
         } else {
           setMessage(
@@ -1191,14 +1196,25 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // =======================================================
-  // 10. WEEKLY MISSIONS (CRUD)
+  // 10. WEEKLY MISSIONS (CRUD - STAGE 12 MYSQL BACKEND)
   // =======================================================
   const goalForm = document.getElementById("goalForm");
   const goalList = document.getElementById("goalList");
 
+  const normalizeMission = (mission) => ({
+    id: String(mission.id),
+    text: mission.title !== undefined ? String(mission.title) : String(mission.text || ""),
+    done: Boolean(mission.is_completed !== undefined ? mission.is_completed : mission.done),
+  });
+
+  const goalsMigratedKey = () => {
+    const user = currentUser();
+    return `ssh_goals_migrated_${user ? user.email.toLowerCase() : "guest"}`;
+  };
+
   function renderGoals() {
     if (!goalList) return;
-    const goals = getGoals();
+    const goals = getGoals().map(normalizeMission);
     const empty = document.getElementById("goalsEmpty");
     if (empty) empty.hidden = goals.length > 0;
 
@@ -1211,12 +1227,76 @@ document.addEventListener("DOMContentLoaded", function () {
     updateDashboardStats();
   }
 
+  async function syncMissionsFromServer() {
+    if (!getToken()) {
+      renderGoals();
+      return;
+    }
+
+    const legacyGoals = getGoals()
+      .map(normalizeMission)
+      .filter((g) => g.text.trim().length > 0);
+    const migratedFlag = localStorage.getItem(goalsMigratedKey());
+
+    if (!migratedFlag && legacyGoals.length > 0) {
+      const migrateRes = await apiRequest("/missions/migrate", "POST", {
+        missions: legacyGoals.map((g) => ({
+          title: g.text,
+          is_completed: Boolean(g.done),
+        })),
+      });
+      if (migrateRes.ok && migrateRes.data && Array.isArray(migrateRes.data.missions)) {
+        const normalized = migrateRes.data.missions.map(normalizeMission);
+        setGoals(normalized);
+        localStorage.setItem(goalsMigratedKey(), "1");
+        renderGoals();
+        updateDashboardStats();
+        return;
+      }
+    }
+
+    const res = await apiRequest("/missions", "GET");
+    if (res.ok && res.data && Array.isArray(res.data.missions)) {
+      const normalized = res.data.missions.map(normalizeMission);
+      setGoals(normalized);
+      localStorage.setItem(goalsMigratedKey(), "1");
+      renderGoals();
+      updateDashboardStats();
+    } else {
+      renderGoals();
+    }
+  }
+
   if (goalForm) {
-    goalForm.addEventListener("submit", (event) => {
+    goalForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       const input = document.getElementById("goalInput");
+      const submitBtn = goalForm.querySelector('button[type="submit"]');
       const text = input.value.trim();
       if (!text) return;
+
+      if (getToken()) {
+        if (submitBtn) submitBtn.disabled = true;
+        const res = await apiRequest("/missions", "POST", {
+          title: text,
+          is_completed: false,
+        });
+        if (submitBtn) submitBtn.disabled = false;
+
+        if (!res.ok || !res.data || !res.data.mission) {
+          toast((res.data && res.data.message) || "Failed to add mission.", "error");
+          return;
+        }
+
+        const created = normalizeMission(res.data.mission);
+        setGoals([created, ...getGoals().map(normalizeMission)]);
+        localStorage.setItem(goalsMigratedKey(), "1");
+        input.value = "";
+        renderGoals();
+        toast("Weekly mission added.");
+        return;
+      }
+
       const goals = getGoals();
       goals.push({
         id: `${Date.now()}-${Math.random().toString(16).slice(2, 7)}`,
@@ -1231,21 +1311,60 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   if (goalList) {
-    goalList.addEventListener("change", (event) => {
+    goalList.addEventListener("change", async (event) => {
       const checkbox = event.target.closest("[data-goal-toggle]");
       if (!checkbox) return;
+      const targetId = String(checkbox.dataset.goalToggle);
+      const nextDone = checkbox.checked;
+
+      if (getToken()) {
+        checkbox.disabled = true;
+        const res = await apiRequest(`/missions/${encodeURIComponent(targetId)}`, "PUT", {
+          is_completed: nextDone,
+        });
+        checkbox.disabled = false;
+
+        if (!res.ok || !res.data || !res.data.mission) {
+          checkbox.checked = !nextDone;
+          toast((res.data && res.data.message) || "Failed to update mission.", "error");
+          return;
+        }
+
+        const updated = normalizeMission(res.data.mission);
+        const goals = getGoals().map((item) =>
+          String(item.id) === targetId ? updated : normalizeMission(item)
+        );
+        setGoals(goals);
+        renderGoals();
+        toast(nextDone ? "Mission completed. Great job!" : "Mission moved back to pending.");
+        return;
+      }
+
       const goals = getGoals();
-      const goal = goals.find((item) => item.id === checkbox.dataset.goalToggle);
-      if (goal) goal.done = checkbox.checked;
+      const goal = goals.find((item) => String(item.id) === targetId);
+      if (goal) goal.done = nextDone;
       setGoals(goals);
       renderGoals();
-      toast(checkbox.checked ? "Mission completed. Great job!" : "Mission moved back to pending.");
+      toast(nextDone ? "Mission completed. Great job!" : "Mission moved back to pending.");
     });
 
-    goalList.addEventListener("click", (event) => {
+    goalList.addEventListener("click", async (event) => {
       const button = event.target.closest("[data-goal-delete]");
       if (!button) return;
-      setGoals(getGoals().filter((goal) => goal.id !== button.dataset.goalDelete));
+      const targetId = String(button.dataset.goalDelete);
+
+      if (getToken()) {
+        button.disabled = true;
+        const res = await apiRequest(`/missions/${encodeURIComponent(targetId)}`, "DELETE");
+        button.disabled = false;
+
+        if (!res.ok) {
+          toast((res.data && res.data.message) || "Failed to delete mission.", "error");
+          return;
+        }
+      }
+
+      setGoals(getGoals().filter((goal) => String(goal.id) !== targetId));
       renderGoals();
       toast("Mission deleted.");
     });
@@ -1387,6 +1506,10 @@ document.addEventListener("DOMContentLoaded", function () {
         updateDashboardResume(res.data.resumes);
       }
     });
+
+    syncMissionsFromServer();
+  } else if (goalList && getToken()) {
+    syncMissionsFromServer();
   }
 
   updateDashboardStats();

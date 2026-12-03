@@ -1,4 +1,4 @@
-# Skillora Backend API (Stage 10: Student Directory & Public Profiles)
+# Skillora Backend API (Stage 12: Production Readiness & Release)
 
 Node.js + Express + MySQL backend service for **Skillora – Learn, Practice, Grow (Student Development Hub)**.
 
@@ -23,6 +23,7 @@ Student-Skill-Hub/
     │   ├── achievementsController.js # Achievements CRUD, stats & public portfolio controllers
     │   ├── authController.js   # Registration, login, session & logout controllers
     │   ├── certificatesController.js # Certificates CRUD & secure document download controllers
+    │   ├── missionsController.js # Weekly Missions CRUD & legacy migration controllers
     │   ├── profileController.js# View & update profile, avatar upload controllers
     │   ├── projectsController.js# Project CRUD & public portfolio controllers
     │   ├── resumesController.js# Resume upload, primary selection & secure file streaming controllers
@@ -35,6 +36,7 @@ Student-Skill-Hub/
     ├── models/
     │   ├── achievementModel.js # Achievements table queries & operations
     │   ├── certificateModel.js # Certificates table queries & operations
+    │   ├── missionModel.js     # Weekly Missions table queries & deduplicated batch migration
     │   ├── projectModel.js     # Projects table queries & operations
     │   ├── resumeModel.js      # Resumes table queries & atomic primary toggle transactions
     │   ├── skillModel.js       # Skills table queries & metrics
@@ -44,6 +46,7 @@ Student-Skill-Hub/
     │   ├── achievementsRoutes.js # Student achievements route definitions
     │   ├── authRoutes.js       # Authentication route definitions
     │   ├── certificatesRoutes.js # Student certificates route definitions
+    │   ├── missionsRoutes.js   # Weekly Missions route definitions
     │   ├── profileRoutes.js    # Student profile route definitions
     │   ├── projectsRoutes.js   # Student projects route definitions
     │   ├── resumesRoutes.js    # Student resume route definitions
@@ -782,7 +785,15 @@ CREATE TABLE IF NOT EXISTS resumes (
   ```
 - **Error Responses:** `400 Bad Request` (invalid ID), `403 Forbidden` (private/hidden profile), `404 Not Found` (non-existent student).
 
-### 13. Student Logout
+### 13. Weekly Missions (MySQL-Backed)
+- **Routes (JWT Required):**
+  - `GET /api/missions` — Retrieve logged-in student's weekly missions (`{ count, completedCount, missions }`)
+  - `POST /api/missions` — Create mission (`{ title, is_completed? }`)
+  - `POST /api/missions/migrate` — Safely import legacy browser-stored missions (`{ missions: [{ title, is_completed }] }`, deduplicating case-insensitively)
+  - `PUT /api/missions/:id` — Toggle completion or rename (`{ title?, is_completed? }`)
+  - `DELETE /api/missions/:id` — Delete mission belonging to the authenticated student
+
+### 14. Student Logout
 - **Route:** `POST /api/auth/logout`
 - **Success Response (200 OK):**
   ```json
@@ -794,9 +805,19 @@ CREATE TABLE IF NOT EXISTS resumes (
 
 ---
 
+## 🚀 Production Hardening & Deployment (Stage 12)
+
+1. **Security Headers & Rate Limiting:** `helmet` (`crossOriginResourcePolicy: cross-origin`), bounded JSON/URL-encoded body parsers (`1mb`), reverse-proxy HTTPS enforcement (`trust proxy = 1` + `x-forwarded-proto` redirect), and `express-rate-limit` on `/api/auth/login`, `/api/auth/register`, and `/api/*`.
+2. **Production JWT & Health Checks:** `NODE_ENV=production` rejects missing or short (`< 16` chars) `JWT_SECRET` values and hides MySQL host/port details from `GET /api/health`.
+3. **Cloud MySQL & TLS Support:** Supports either `DATABASE_URL`/`MYSQL_URL` or discrete `DB_*` variables, `DB_SSL=true`, and `SKIP_CREATE_DB=true` for managed databases where the schema already exists.
+4. **Configurable Persistent Uploads:** Set `UPLOAD_DIR` (e.g. `/var/data/uploads`) to store `avatars/`, `certificates/`, and `resumes/` on a mounted persistent volume.
+5. **Reference Configuration Files:** See `server/.env.production.example`, root `render.yaml`, and root `netlify.toml`.
+
+---
+
 ## 🔒 Security Architecture
 
-1. **Authentication Enforcement:** All private endpoints (`/api/profile`, `/api/skills`, `/api/projects`, `/api/certificates`, `/api/achievements`, `/api/resumes`) strictly require a valid JWT token in `Authorization: Bearer <token>`.
+1. **Authentication Enforcement:** All private endpoints (`/api/profile`, `/api/skills`, `/api/projects`, `/api/certificates`, `/api/achievements`, `/api/resumes`, `/api/missions`) strictly require a valid JWT token in `Authorization: Bearer <token>`.
 2. **Student Identity & Privacy Isolation:** Profile queries, skills, projects, certificates, achievements, and resumes derive student identity strictly from verified token `req.user.id`. Public directory and profile endpoints (`GET /api/students`, `GET /api/students/:id`, `/public/:studentId`) enforce `is_public = TRUE` on the server and never expose `email`, `password`, `user_id`, JWT tokens, `certificate_file` paths, or private `resumes`.
 3. **Private File Protection:** Certificate files (`uploads/certificates/`) and Resume files (`uploads/resumes/`) are NOT served through public static express middleware. They are strictly gated behind authenticated download routes (`GET /api/certificates/:id/file` and `GET /api/resumes/:id/file`), enforcing token authentication and student ownership.
 4. **Upload Validation & Sanitization:**

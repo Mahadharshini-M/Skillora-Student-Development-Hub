@@ -2,18 +2,23 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 
-// Ensure avatar and certificate upload directories exist
-const avatarUploadDir = path.join(__dirname, '../uploads/avatars');
+// Resolve persistent upload root (supports mounted persistent volumes via UPLOAD_DIR in production)
+const baseUploadDir = process.env.UPLOAD_DIR
+  ? path.resolve(process.env.UPLOAD_DIR)
+  : path.join(__dirname, '../uploads');
+
+// Ensure avatar, certificate, and resume upload directories exist
+const avatarUploadDir = path.join(baseUploadDir, 'avatars');
 if (!fs.existsSync(avatarUploadDir)) {
   fs.mkdirSync(avatarUploadDir, { recursive: true });
 }
 
-const certUploadDir = path.join(__dirname, '../uploads/certificates');
+const certUploadDir = path.join(baseUploadDir, 'certificates');
 if (!fs.existsSync(certUploadDir)) {
   fs.mkdirSync(certUploadDir, { recursive: true });
 }
 
-const resumeUploadDir = path.join(__dirname, '../uploads/resumes');
+const resumeUploadDir = path.join(baseUploadDir, 'resumes');
 if (!fs.existsSync(resumeUploadDir)) {
   fs.mkdirSync(resumeUploadDir, { recursive: true });
 }
@@ -262,6 +267,8 @@ module.exports = {
   handleAvatarUpload,
   handleCertificateUpload,
   handleResumeUpload,
+  baseUploadDir,
+  avatarUploadDir,
   certUploadDir,
   resumeUploadDir,
 };

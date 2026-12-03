@@ -17,40 +17,66 @@ let dbStatus = {
  * Initialize MySQL database and create connection pool
  */
 async function initDatabase() {
+  const connectionUrl = process.env.DATABASE_URL || process.env.MYSQL_URL || '';
   const host = process.env.DB_HOST || 'localhost';
   const port = parseInt(process.env.DB_PORT || '3306', 10);
   const user = process.env.DB_USER || 'root';
   const password = process.env.DB_PASSWORD || '';
   const database = process.env.DB_NAME || 'skillora_db';
+  const useSsl = process.env.DB_SSL === 'true';
+  const sslConfig = useSsl
+    ? { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' }
+    : undefined;
 
   try {
-    // 1. Test basic server connectivity without database
-    const initialConn = await mysql.createConnection({
-      host,
-      port,
-      user,
-      password,
-      connectTimeout: 5000,
-    });
+    if (connectionUrl) {
+      pool = mysql.createPool({
+        uri: connectionUrl,
+        waitForConnections: true,
+        connectionLimit: 10,
+        queueLimit: 0,
+        connectTimeout: 10000,
+        ssl: sslConfig,
+      });
+    } else {
+      // 1. Test basic server connectivity and create database if permitted (skip gracefully on managed DBs)
+      if (process.env.SKIP_CREATE_DB !== 'true') {
+        try {
+          const initialConn = await mysql.createConnection({
+            host,
+            port,
+            user,
+            password,
+            connectTimeout: 5000,
+            ssl: sslConfig,
+          });
+          await initialConn.query(
+            `CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`
+          );
+          await initialConn.end();
+        } catch (createDbErr) {
+          if (createDbErr.code === 'ER_DBACCESS_DENIED_ERROR' || createDbErr.code === 'ER_ACCESS_DENIED_ERROR') {
+            console.warn(`[MySQL] Skipping CREATE DATABASE (managed DB permission scope): ${createDbErr.message}`);
+          } else {
+            throw createDbErr;
+          }
+        }
+      }
 
-    // 2. Safely create database if it does not exist (never overwrite existing data)
-    await initialConn.query(
-      `CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`
-    );
-    await initialConn.end();
-
-    // 3. Create production-ready connection pool
-    pool = mysql.createPool({
-      host,
-      port,
-      user,
-      password,
-      database,
-      waitForConnections: true,
-      connectionLimit: 10,
-      queueLimit: 0,
-      connectTimeout: 5000,
-    });
+      // 2. Create production-ready connection pool
+      pool = mysql.createPool({
+        host,
+        port,
+        user,
+        password,
+        database,
+        waitForConnections: true,
+        connectionLimit: 10,
+        queueLimit: 0,
+        connectTimeout: 10000,
+        ssl: sslConfig,
+      });
+    }
 
     // 4. Create users table for authentication and profile management if it doesn't exist
     const createUsersTableQuery = `
@@ -189,6 +215,22 @@ async function initDatabase() {
     `;
 
     await pool.query(createResumesTableQuery);
+
+    // 11. Create missions table for Weekly Missions (Stage 12)
+    const createMissionsTableQuery = `
+      CREATE TABLE IF NOT EXISTS missions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        title VARCHAR(150) NOT NULL,
+        is_completed BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_missions_user_id (user_id),
+        CONSTRAINT fk_missions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `;
+
+    await pool.query(createMissionsTableQuery);
 
     dbStatus = {
       connected: true,

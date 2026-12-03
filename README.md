@@ -41,22 +41,25 @@ Student-Skill-Hub/
 │   └── js/
 │       └── app.js
 ├── docs/
+├── netlify.toml                  # Netlify static hosting, security headers & API proxy redirects
+├── render.yaml                   # Render Node.js web service blueprint
 └── server/
     ├── config/db.js
-    ├── controllers/            # auth, profile, skills, projects, certificates, achievements, resumes, students
+    ├── controllers/            # auth, profile, skills, projects, certificates, achievements, resumes, students, missions
     ├── middleware/             # authMiddleware, uploadMiddleware, errorMiddleware
-    ├── models/                 # userModel, skillModel, projectModel, certificateModel, achievementModel, resumeModel, studentModel
+    ├── models/                 # userModel, skillModel, projectModel, certificateModel, achievementModel, resumeModel, studentModel, missionModel
     ├── routes/                 # API route modules
-    ├── uploads/                # avatars/ (public static) & certificates/, resumes/ (private authenticated access only)
+    ├── uploads/                # default local upload root (overridable via UPLOAD_DIR in production)
     ├── .env.example
+    ├── .env.production.example # Production environment variable template (Cloud MySQL, TLS, UPLOAD_DIR, JWT)
     ├── package.json
-    ├── README.md               # Detailed API & database documentation
+    ├── README.md               # Detailed API, database & deployment documentation
     └── server.js
 ```
 
 ---
 
-## Implemented Modules (Stages 1–11)
+## Implemented Modules (Stages 1–12)
 
 1. **Landing Page (`index.html`)** — Platform overview and navigation entry point.
 2. **Registration (`register.html`)** — Validated account creation (`POST /api/auth/register`) with duplicate email checks.
@@ -83,6 +86,7 @@ All tables live in MySQL (`skillora_db` by default) and use `ON DELETE CASCADE` 
 - `certificates`: `id`, `user_id` (FK, indexed), `title`, `issuing_organization`, `issue_date`, `credential_id`, `credential_url`, `certificate_file`, timestamps.
 - `achievements`: `id`, `user_id` (FK, indexed), `title`, `description`, `category`, `achievement_date`, `issuing_organization`, `credential_url`, timestamps.
 - `resumes`: `id`, `user_id` (FK, indexed), `file_name`, `file_path`, `file_type`, `file_size`, `is_primary`, timestamps.
+- `missions`: `id`, `user_id` (FK, indexed), `title`, `is_completed`, timestamps.
 
 ---
 
@@ -98,6 +102,7 @@ All tables live in MySQL (`skillora_db` by default) and use `ON DELETE CASCADE` 
 | **Certificates** | `GET /api/certificates`, `POST /api/certificates`, `PUT /api/certificates/:id`, `DELETE /api/certificates/:id`, `GET /api/certificates/:id/file`, `GET /api/certificates/public/:studentId` | JWT / Scoped Public |
 | **Achievements** | `GET /api/achievements`, `POST /api/achievements`, `PUT /api/achievements/:id`, `DELETE /api/achievements/:id`, `GET /api/achievements/public/:studentId` | JWT / Scoped Public |
 | **Resumes** | `GET /api/resumes`, `POST /api/resumes`, `PUT /api/resumes/:id/primary`, `DELETE /api/resumes/:id`, `GET /api/resumes/:id/file` | JWT Required (Private) |
+| **Weekly Missions** | `GET /api/missions`, `POST /api/missions`, `POST /api/missions/migrate`, `PUT /api/missions/:id`, `DELETE /api/missions/:id` | JWT Required |
 | **Directory & Profiles** | `GET /api/students`, `GET /api/students/:id` | Scoped Public (`is_public = TRUE`) |
 
 For detailed request/response payloads and security controls, see [server/README.md](server/README.md).
@@ -139,9 +144,9 @@ node -c server/server.js
 
 ---
 
-## Known Limitations
+## Known Limitations & Production Notes
 
-- Weekly Missions (`#goalForm` / `#goalList` on `dashboard.html`) use browser `localStorage` per signed-in email rather than a MySQL table.
-- `.doc` and `.docx` resumes download via authenticated fetch rather than rendering inline inside `<iframe>` previews (browser limitation).
-- Existing students created before adding `graduation_year` retain `graduation_year = NULL` until updated on `profile.html`, so batch filters only match accounts with that graduation year saved (plus curated demo profiles).
-- Rate limiting and HTTPS/TLS termination are not configured in the local Express server and should be handled before any public internet deployment.
+- **File Storage on Free Containers:** `UPLOAD_DIR` supports mounting a persistent disk (for example `/var/data/uploads`) so uploaded avatars, certificates, and resumes persist across deploys. Free container tiers without persistent disks clear ephemeral `./uploads` on redeploy until a persistent disk or external object storage is attached.
+- **Inline Resume Preview:** `.doc` and `.docx` resumes download via authenticated fetch rather than rendering inline inside `<iframe>` previews (browser limitation).
+- **Legacy Account Graduation Year:** Existing students created before adding `graduation_year` retain `graduation_year = NULL` until updated on `profile.html`, so batch filters only match accounts with that graduation year saved (plus curated demo profiles).
+- **Manual Cloud Provisioning:** `render.yaml`, `netlify.toml`, and `server/.env.production.example` prepare full production deployment; update the backend target URL placeholder in `netlify.toml` and supply managed MySQL credentials (`DATABASE_URL` or `DB_*`) in your hosting provider dashboard.
