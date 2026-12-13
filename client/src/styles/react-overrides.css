@@ -1,0 +1,413 @@
+/* Skillora Interactive Backgrounds, Glassmorphism & Reduced-Motion Overrides */
+
+.skl-animate-ready {
+  opacity: 1;
+}
+
+/* =========================================================
+   INTERACTIVE FULL-VIEWPORT BACKGROUND SYSTEM (ALL 12 PAGES)
+   ========================================================= */
+.skl-interactive-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background-color: #1e1545;
+  --skl-scroll-y: 0px;
+  --skl-px: 0px;
+  --skl-py: 0px;
+  --skl-spot-x: 50%;
+  --skl-spot-y: 30%;
+}
+
+.skl-bg-parallax {
+  position: absolute;
+  inset: -4% -3%;
+  will-change: transform;
+  transform: translate3d(var(--skl-px), calc(var(--skl-scroll-y) + var(--skl-py)), 0);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.skl-bg-photo {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transform: scale(1.04);
+  filter: saturate(1.12) contrast(1.03);
+  transition: opacity 0.65s ease;
+  animation: sklBgBreath 26s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.skl-bg-photo.is-loaded {
+  opacity: 1;
+}
+
+@keyframes sklBgBreath {
+  0% {
+    transform: scale(1.03) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.09) translate3d(-0.6%, -0.6%, 0);
+  }
+}
+
+/* Animated purple-indigo gradient scrim tuned per layout family */
+.skl-bg-gradient {
+  position: absolute;
+  inset: 0;
+  background-size: 160% 160%;
+  animation: sklGradientShift 18s ease-in-out infinite alternate;
+  will-change: background-position;
+}
+
+.skl-bg-variant-hero .skl-bg-photo {
+  filter: saturate(1.16) contrast(1.06) brightness(1.02);
+}
+
+.skl-bg-variant-hero .skl-bg-gradient {
+  background-image:
+    linear-gradient(
+      105deg,
+      rgba(251, 250, 255, 0.54) 0%,
+      rgba(242, 239, 255, 0.34) 42%,
+      rgba(112, 73, 238, 0.14) 76%,
+      rgba(56, 43, 145, 0.24) 100%
+    );
+}
+
+.skl-bg-variant-auth .skl-bg-gradient {
+  background-image:
+    linear-gradient(
+      135deg,
+      rgba(251, 250, 255, 0.80) 0%,
+      rgba(240, 235, 255, 0.64) 48%,
+      rgba(112, 73, 238, 0.38) 82%,
+      rgba(56, 43, 145, 0.48) 100%
+    );
+}
+
+.skl-bg-variant-workspace .skl-bg-gradient {
+  background-image:
+    linear-gradient(
+      140deg,
+      rgba(250, 248, 255, 0.78) 0%,
+      rgba(238, 233, 255, 0.70) 50%,
+      rgba(112, 73, 238, 0.30) 100%
+    );
+}
+
+@keyframes sklGradientShift {
+  0% {
+    background-position: 0% 35%;
+  }
+  100% {
+    background-position: 100% 65%;
+  }
+}
+
+/* Interactive cursor aura (subtle purple-indigo radial glow on desktop) */
+.skl-bg-spotlight {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    640px circle at var(--skl-spot-x) var(--skl-spot-y),
+    rgba(112, 73, 238, 0.18) 0%,
+    rgba(155, 114, 255, 0.08) 38%,
+    transparent 70%
+  );
+  transition: opacity 0.35s ease;
+}
+
+/* Floating ambient orbs */
+.skl-bg-particles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.skl-bg-orb {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 35%,
+    rgba(167, 139, 250, 0.34),
+    rgba(112, 73, 238, 0.08) 65%,
+    transparent 100%
+  );
+  border: 1px solid rgba(112, 73, 238, 0.16);
+  filter: blur(1px);
+  animation: sklOrbFloat 16s ease-in-out infinite;
+  will-change: transform;
+}
+
+.skl-orb-1 {
+  width: 280px;
+  height: 280px;
+  top: -70px;
+  right: 6%;
+  animation-duration: 18s;
+}
+
+.skl-orb-2 {
+  width: 190px;
+  height: 190px;
+  bottom: 10%;
+  left: 4%;
+  animation-delay: -4s;
+  animation-duration: 21s;
+}
+
+.skl-orb-3 {
+  width: 130px;
+  height: 130px;
+  top: 42%;
+  right: 22%;
+  animation-delay: -8s;
+  animation-duration: 15s;
+}
+
+.skl-orb-4 {
+  width: 90px;
+  height: 90px;
+  top: 18%;
+  left: 36%;
+  animation-delay: -2s;
+  animation-duration: 14s;
+}
+
+.skl-orb-5 {
+  width: 220px;
+  height: 220px;
+  bottom: -60px;
+  right: 12%;
+  animation-delay: -10s;
+  animation-duration: 23s;
+}
+
+@keyframes sklOrbFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -24px, 0) scale(1.06);
+  }
+}
+
+/* =========================================================
+   KEEP PAGE LAYERS ABOVE INTERACTIVE BACKDROP & PRESERVE CLARITY
+   ========================================================= */
+body.page-home,
+body.page-login,
+body.page-register,
+body.page-dashboard,
+body.page-profile,
+body.page-skills,
+body.page-projects,
+body.page-certificates,
+body.page-achievements,
+body.page-resume,
+body.page-students,
+body.page-public-profile {
+  background-color: #1e1545 !important;
+  background-image: none !important;
+}
+
+.ss-header {
+  z-index: 60 !important;
+}
+
+.ss-main,
+.dashboard-layout,
+.skl-auth-page,
+.skl-footer {
+  position: relative;
+  z-index: 1;
+}
+
+.dashboard-layout .dashboard-main,
+.ss-main,
+.skl-auth-page {
+  background: transparent !important;
+  background-image: none !important;
+}
+
+/* Landing Hero & Sections blended over live parallax photography */
+body.page-home .skl-hero {
+  background: transparent !important;
+  background-image: none !important;
+  z-index: 1;
+}
+
+body.page-home .skl-hero-text {
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(112, 73, 238, 0.14);
+  border-radius: 22px;
+  padding: 34px 36px;
+  box-shadow: 0 12px 32px rgba(56, 43, 145, 0.10);
+}
+
+@media (max-width: 640px) {
+  body.page-home .skl-hero-text {
+    padding: 24px 20px;
+    border-radius: 18px;
+  }
+}
+
+body.page-home .skl-section,
+body.page-home .skl-community {
+  background: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+body.page-home .skl-steps {
+  background: rgba(242, 239, 255, 0.68) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+body.page-home .skl-cta {
+  background-color: #382b91 !important;
+  background-image:
+    linear-gradient(135deg, rgba(56, 43, 145, 0.90) 0%, rgba(112, 73, 238, 0.82) 100%),
+    url('/assets/images/backgrounds/students-learning.webp') !important;
+  background-size: cover !important;
+  background-position: center !important;
+  position: relative;
+  z-index: 1;
+}
+
+/* Login & Register split panels letting interactive backdrop shine across both halves */
+body.page-login .skl-auth-left,
+body.page-register .skl-auth-left {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(242, 239, 255, 0.28) 55%,
+    rgba(112, 73, 238, 0.22) 100%
+  ) !important;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+body.page-login .skl-auth-right,
+body.page-register .skl-auth-right {
+  background: rgba(246, 243, 255, 0.56) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-left: 1px solid rgba(112, 73, 238, 0.16) !important;
+}
+
+/* Frosted glass headers for high contrast over rich workspace backgrounds */
+body.ss-page .ss-page-head,
+body.dashboard-page .dashboard-topbar {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(112, 73, 238, 0.14);
+  border-radius: 18px;
+  padding: 18px 24px;
+  box-shadow: 0 6px 22px rgba(56, 43, 145, 0.08);
+}
+
+body.dashboard-page .dashboard-footer {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(112, 73, 238, 0.12);
+  border-radius: 16px;
+  padding: 18px 24px;
+}
+
+/* Refined glassmorphic cards & interactive hover lift */
+.ss-card,
+.ss-stat,
+.skl-project-card,
+.certificate-stat-card,
+.achievement-stat-card,
+.directory-stat-card,
+.certificate-card,
+.achievement-card,
+.student-card,
+.student-search-section,
+.public-section,
+.profile-side-card,
+.public-project-card,
+.skl-feature-card,
+.skl-student-mini,
+.skl-auth-form-wrap {
+  background: rgba(255, 255, 255, 0.90) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease !important;
+}
+
+.ss-stat:hover,
+.skl-project-card:hover,
+.certificate-card:hover,
+.achievement-card:hover,
+.student-card:hover,
+.public-project-card:hover,
+.skl-feature-card:hover,
+.skl-student-mini:hover {
+  transform: translateY(-3px);
+}
+
+/* Hero Banner interactive depth hover on Certificates, Achievements, Directory & Public Profile */
+body.page-certificates .certificate-hero,
+body.page-achievements .achievement-hero,
+body.page-students .student-directory-hero,
+body.page-public-profile .public-profile-cover {
+  transition: transform 0.35s ease, box-shadow 0.35s ease !important;
+}
+
+body.page-certificates .certificate-hero:hover,
+body.page-achievements .achievement-hero:hover,
+body.page-students .student-directory-hero:hover,
+body.page-public-profile .public-profile-cover:hover {
+  box-shadow: 0 14px 36px rgba(56, 43, 145, 0.24) !important;
+}
+
+@media (max-width: 768px) {
+  .skl-bg-orb {
+    opacity: 0.55;
+  }
+  body.ss-page .ss-page-head,
+  body.dashboard-page .dashboard-topbar {
+    padding: 16px 18px;
+  }
+}
+
+/* Respect Reduced Motion Accessibility Preferences */
+@media (prefers-reduced-motion: reduce) {
+  .skl-bg-parallax {
+    transform: none !important;
+    transition: none !important;
+  }
+  .skl-bg-photo,
+  .skl-bg-gradient,
+  .skl-bg-orb {
+    animation: none !important;
+    transition: none !important;
+  }
+  .skl-bg-photo {
+    transform: scale(1.02) !important;
+  }
+  .ss-stat:hover,
+  .skl-project-card:hover,
+  .certificate-card:hover,
+  .achievement-card:hover,
+  .student-card:hover,
+  .public-project-card:hover,
+  .skl-feature-card:hover,
+  .skl-student-mini:hover {
+    transform: none !important;
+  }
+}

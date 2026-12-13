@@ -20,8 +20,8 @@ const addMissionRules = [
 
 const updateMissionRules = [
   param('id')
-    .isInt({ min: 1 })
-    .withMessage('A valid positive mission ID is required'),
+    .isMongoId()
+    .withMessage('A valid mission ID is required'),
   body('title')
     .optional()
     .trim()
@@ -53,6 +53,6 @@ router.get('/', missionsController.getMissions);
 router.post('/', addMissionRules, missionsController.addMission);
 router.post('/migrate', migrateMissionsRules, missionsController.migrateMissions);
 router.put('/:id', updateMissionRules, missionsController.updateMission);
-router.delete('/:id', param('id').isInt({ min: 1 }), missionsController.deleteMission);
+router.delete('/:id', param('id').isMongoId(), missionsController.deleteMission);
 
 module.exports = router;

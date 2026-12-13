@@ -42,8 +42,8 @@ const addProjectValidationRules = [
 // Validation for updating a project
 const updateProjectValidationRules = [
   param('id')
-    .isInt({ min: 1 })
-    .withMessage('A valid positive project ID is required'),
+    .isMongoId()
+    .withMessage('A valid project ID is required'),
   body('title')
     .optional()
     .trim()

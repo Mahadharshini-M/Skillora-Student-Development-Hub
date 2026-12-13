@@ -2236,3 +2236,30 @@ body.page-resume {
 .skl-stats-banner {
   background: linear-gradient(135deg, #7049EE 0%, #382B91 100%) !important;
 }
+
+/* ── MOBILE & TABLET RESPONSIVE FIXES ─────────────────── */
+@media (max-width: 850px) {
+  .sidebar-link {
+    font-size: 0 !important;
+    gap: 0 !important;
+    justify-content: center !important;
+  }
+  .sidebar-link span {
+    font-size: 16px !important;
+    width: auto !important;
+  }
+}
+
+@media (max-width: 600px) {
+  /* Keep primary page action buttons accessible on small screens */
+  #addAchievementTopbarBtn,
+  #addCertTopbarBtn {
+    display: inline-flex !important;
+    padding: 8px 12px !important;
+    font-size: 12px !important;
+    white-space: nowrap;
+  }
+  .page-skills #skillForm {
+    grid-template-columns: 1fr !important;
+  }
+}

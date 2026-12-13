@@ -1,174 +1,165 @@
-const { getPool, getDbStatus } = require('../config/db');
+const User = require('./mongoose/User');
+const { parseObjectId } = require('../utils/controllerHelpers');
 
 /**
- * User Model - handles database interactions for users table
+ * User Model - MongoDB/Mongoose operations for users collection
  */
 class UserModel {
   /**
-   * Find a user by their email address
+   * Find a user by email address (includes password hash for auth verification only)
    * @param {string} email
    * @returns {Promise<object|null>}
    */
   static async findByEmail(email) {
-    const pool = getPool();
-    if (!pool) {
-      throw new Error('Database connection is not available');
-    }
+    const cleanEmail = String(email || '').toLowerCase().trim();
+    if (!cleanEmail) return null;
 
-    const query = 'SELECT * FROM users WHERE email = ? LIMIT 1';
-    const [rows] = await pool.query(query, [email.toLowerCase().trim()]);
-    return rows.length > 0 ? rows[0] : null;
-  }
+    const doc = await User.findOne({ email: cleanEmail }).select('+password');
+    if (!doc) return null;
 
-  /**
-   * Find a user by their ID
-   * @param {number} id
-   * @returns {Promise<object|null>}
-   */
-  static async findById(id) {
-    const pool = getPool();
-    if (!pool) {
-      throw new Error('Database connection is not available');
-    }
-
-    const query = 'SELECT id, name, email, department, college, bio, avatar_initials, profile_picture, is_public, graduation_year, created_at, updated_at FROM users WHERE id = ? LIMIT 1';
-    const [rows] = await pool.query(query, [id]);
-    if (rows.length === 0) return null;
+    const safe = doc.toJSON();
     return {
-      ...rows[0],
-      is_public: rows[0].is_public !== undefined ? Boolean(rows[0].is_public) : true,
-      graduation_year: rows[0].graduation_year || null,
+      ...safe,
+      password: doc.password,
     };
   }
 
   /**
+   * Find a user by MongoDB ObjectId (password excluded)
+   * @param {string} id
+   * @returns {Promise<object|null>}
+   */
+  static async findById(id) {
+    const validId = parseObjectId(id);
+    if (!validId) return null;
+
+    const doc = await User.findById(validId);
+    return doc ? doc.toJSON() : null;
+  }
+
+  /**
    * Check whether a user exists and whether their profile is public
-   * @param {number} id
-   * @returns {Promise<{id: number, is_public: boolean}|null>}
+   * @param {string} id
+   * @returns {Promise<{id: string, is_public: boolean}|null>}
    */
   static async findPublicStatus(id) {
-    const pool = getPool();
-    if (!pool) {
-      throw new Error('Database connection is not available');
-    }
+    const validId = parseObjectId(id);
+    if (!validId) return null;
 
-    const query = 'SELECT id, is_public FROM users WHERE id = ? LIMIT 1';
-    const [rows] = await pool.query(query, [id]);
-    if (rows.length === 0) return null;
+    const doc = await User.findById(validId).select('is_public');
+    if (!doc) return null;
     return {
-      id: rows[0].id,
-      is_public: rows[0].is_public !== undefined ? Boolean(rows[0].is_public) : true,
+      id: doc._id.toString(),
+      is_public: doc.is_public !== undefined ? Boolean(doc.is_public) : true,
     };
   }
 
   /**
    * Update student profile information
-   * @param {number} id
+   * @param {string} id
    * @param {object} profileData
-   * @param {string} profileData.name
-   * @param {string} [profileData.department]
-   * @param {string} [profileData.college]
-   * @param {string} [profileData.bio]
-   * @param {string} [profileData.avatarInitials]
-   * @param {boolean} [profileData.isPublic]
-   * @param {number|null} [profileData.graduationYear]
-   * @returns {Promise<object>} Updated user record
+   * @returns {Promise<object|null>} Updated user record
    */
-  static async updateProfile(id, { name, department, college, bio, avatarInitials, isPublic, graduationYear }) {
-    const pool = getPool();
-    if (!pool) {
-      throw new Error('Database connection is not available');
-    }
+  static async updateProfile(
+    id,
+    { name, department, college, bio, avatarInitials, isPublic, graduationYear }
+  ) {
+    const validId = parseObjectId(id);
+    if (!validId) return null;
 
-    const cleanName = name.trim();
-    const userDept = department !== undefined ? department.trim() : 'Information Technology';
-    const userCollege = college !== undefined ? college.trim() : 'Skillora Academy';
-    const userBio = bio !== undefined ? bio.trim() : null;
-    const initials = avatarInitials || cleanName.split(/\s+/).slice(0, 2).map(n => n[0] || '').join('').toUpperCase() || 'ST';
+    const cleanName = String(name || '').trim();
+    const userDept =
+      department !== undefined ? String(department).trim() : 'Information Technology';
+    const userCollege =
+      college !== undefined ? String(college).trim() : 'Skillora Academy';
+    const userBio = bio !== undefined ? (bio ? String(bio).trim() : null) : null;
+    const initials =
+      avatarInitials ||
+      cleanName
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((n) => n[0] || '')
+        .join('')
+        .toUpperCase() ||
+      'ST';
 
-    const sets = ['name = ?', 'department = ?', 'college = ?', 'bio = ?', 'avatar_initials = ?'];
-    const params = [cleanName, userDept, userCollege, userBio, initials];
+    const updates = {
+      name: cleanName,
+      department: userDept,
+      college: userCollege,
+      bio: userBio,
+      avatar_initials: initials,
+    };
 
     if (isPublic !== undefined) {
-      sets.push('is_public = ?');
-      params.push(Boolean(isPublic));
+      updates.is_public = Boolean(isPublic);
     }
 
     if (graduationYear !== undefined) {
-      sets.push('graduation_year = ?');
-      params.push(graduationYear === null || graduationYear === '' ? null : parseInt(graduationYear, 10));
+      updates.graduation_year =
+        graduationYear === null || graduationYear === ''
+          ? null
+          : Number.parseInt(graduationYear, 10);
     }
 
-    params.push(id);
-    const updateQuery = `UPDATE users SET ${sets.join(', ')} WHERE id = ?`;
-    await pool.query(updateQuery, params);
+    const updated = await User.findByIdAndUpdate(
+      validId,
+      { $set: updates },
+      { new: true, runValidators: true }
+    );
 
-    return this.findById(id);
+    return updated ? updated.toJSON() : null;
   }
 
   /**
    * Update student profile picture
-   * @param {number} id
+   * @param {string} id
    * @param {string} profilePictureUrl
-   * @returns {Promise<object>} Updated user record
+   * @returns {Promise<object|null>} Updated user record
    */
   static async updateAvatar(id, profilePictureUrl) {
-    const pool = getPool();
-    if (!pool) {
-      throw new Error('Database connection is not available');
-    }
+    const validId = parseObjectId(id);
+    if (!validId) return null;
 
-    const updateQuery = 'UPDATE users SET profile_picture = ? WHERE id = ?';
-    await pool.query(updateQuery, [profilePictureUrl, id]);
+    const updated = await User.findByIdAndUpdate(
+      validId,
+      { $set: { profile_picture: profilePictureUrl } },
+      { new: true, runValidators: true }
+    );
 
-    return this.findById(id);
+    return updated ? updated.toJSON() : null;
   }
 
   /**
    * Create a new student user
    * @param {object} userData
-   * @param {string} userData.name
-   * @param {string} userData.email
-   * @param {string} userData.password (pre-hashed)
-   * @param {string} [userData.department]
-   * @param {string} [userData.college]
-   * @param {string} [userData.avatarInitials]
    * @returns {Promise<object>} Created user record without password
    */
   static async create({ name, email, password, department, college, avatarInitials }) {
-    const pool = getPool();
-    if (!pool) {
-      throw new Error('Database connection is not available');
-    }
+    const cleanEmail = String(email || '').toLowerCase().trim();
+    const cleanName = String(name || '').trim();
+    const userDept = department ? String(department).trim() : 'Information Technology';
+    const userCollege = college ? String(college).trim() : 'Skillora Academy';
+    const initials =
+      avatarInitials ||
+      cleanName
+        .split(/\s+/)
+        .map((n) => n[0] || '')
+        .slice(0, 2)
+        .join('')
+        .toUpperCase() ||
+      'ST';
 
-    const cleanEmail = email.toLowerCase().trim();
-    const cleanName = name.trim();
-    const userDept = department ? department.trim() : 'Information Technology';
-    const userCollege = college ? college.trim() : 'Skillora Academy';
-    const initials = avatarInitials || cleanName.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase() || 'ST';
-
-    const insertQuery = `
-      INSERT INTO users (name, email, password, department, college, avatar_initials)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `;
-
-    const [result] = await pool.query(insertQuery, [
-      cleanName,
-      cleanEmail,
-      password,
-      userDept,
-      userCollege,
-      initials,
-    ]);
-
-    return {
-      id: result.insertId,
+    const doc = await User.create({
       name: cleanName,
       email: cleanEmail,
+      password,
       department: userDept,
       college: userCollege,
       avatar_initials: initials,
-    };
+    });
+
+    return doc.toJSON();
   }
 }
 

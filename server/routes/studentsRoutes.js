@@ -36,8 +36,8 @@ const directoryQueryValidation = [
 
 const studentIdParamValidation = [
   param('id')
-    .isInt({ min: 1 })
-    .withMessage('A valid positive student ID is required'),
+    .isMongoId()
+    .withMessage('A valid student ID is required'),
 ];
 
 // GET /api/students - Public Student Directory (filters is_public = TRUE)

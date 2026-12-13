@@ -1,135 +1,155 @@
-const { getPool } = require('../config/db');
+const User = require('./mongoose/User');
+const Skill = require('./mongoose/Skill');
+const Project = require('./mongoose/Project');
+const Certificate = require('./mongoose/Certificate');
+const Achievement = require('./mongoose/Achievement');
+const { parseObjectId } = require('../utils/controllerHelpers');
+
+function escapeRegex(value) {
+  return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 /**
- * Student Directory & Public Profile Model
- * Strictly retrieves only public fields for students with is_public = TRUE.
+ * Student Directory & Public Profile Model (MongoDB/Mongoose)
+ * Strictly retrieves only public fields for students with is_public = true.
  * Never selects passwords, emails, tokens, private resume paths, or private certificate files.
  */
 class StudentModel {
-  /**
-   * Search, filter, and paginate public students in the directory
-   * @param {object} options
-   * @param {string} [options.search]
-   * @param {string} [options.department]
-   * @param {string} [options.skill]
-   * @param {number} [options.page=1]
-   * @param {number} [options.limit=12]
-   * @returns {Promise<object>}
-   */
-  static async findPublicStudents({ search = '', department = '', skill = '', graduationYear = '', page = 1, limit = 12 } = {}) {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
-
-    const safePage = Math.max(1, parseInt(page, 10) || 1);
-    const safeLimit = Math.min(50, Math.max(1, parseInt(limit, 10) || 12));
+  static async findPublicStudents({
+    search = '',
+    department = '',
+    skill = '',
+    graduationYear = '',
+    page = 1,
+    limit = 12,
+  } = {}) {
+    const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
+    const safeLimit = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || 12));
     const offset = (safePage - 1) * safeLimit;
 
-    const conditions = ['u.is_public = TRUE'];
-    const params = [];
+    const andConditions = [{ is_public: true }];
 
     const cleanSearch = String(search || '').trim();
     if (cleanSearch) {
-      const likeTerm = `%${cleanSearch}%`;
-      conditions.push(`(
-        u.name LIKE ?
-        OR u.department LIKE ?
-        OR u.college LIKE ?
-        OR CAST(u.graduation_year AS CHAR) LIKE ?
-        OR EXISTS (
-          SELECT 1 FROM skills s
-          WHERE s.user_id = u.id AND s.name LIKE ?
-        )
-      )`);
-      params.push(likeTerm, likeTerm, likeTerm, likeTerm, likeTerm);
+      const escaped = escapeRegex(cleanSearch);
+      const regex = new RegExp(escaped, 'i');
+      const skillOwnerIds = await Skill.distinct('user_id', { name: regex });
+
+      const orConditions = [
+        { name: regex },
+        { department: regex },
+        { college: regex },
+        {
+          $expr: {
+            $regexMatch: {
+              input: { $toString: { $ifNull: ['$graduation_year', ''] } },
+              regex: escaped,
+              options: 'i',
+            },
+          },
+        },
+      ];
+
+      if (skillOwnerIds.length > 0) {
+        orConditions.push({ _id: { $in: skillOwnerIds } });
+      }
+      andConditions.push({ $or: orConditions });
     }
 
     const cleanDept = String(department || '').trim();
-    if (cleanDept && cleanDept.toLowerCase() !== 'all' && cleanDept.toLowerCase() !== 'all students') {
-      conditions.push('LOWER(u.department) LIKE LOWER(?)');
-      params.push(`%${cleanDept}%`);
+    if (
+      cleanDept &&
+      cleanDept.toLowerCase() !== 'all' &&
+      cleanDept.toLowerCase() !== 'all students'
+    ) {
+      andConditions.push({ department: new RegExp(escapeRegex(cleanDept), 'i') });
     }
 
     const cleanSkill = String(skill || '').trim();
     if (cleanSkill) {
-      conditions.push(`EXISTS (
-        SELECT 1 FROM skills s
-        WHERE s.user_id = u.id AND LOWER(s.name) LIKE LOWER(?)
-      )`);
-      params.push(`%${cleanSkill}%`);
+      const matchedUserIds = await Skill.distinct('user_id', {
+        name: new RegExp(escapeRegex(cleanSkill), 'i'),
+      });
+      andConditions.push({ _id: { $in: matchedUserIds } });
     }
 
-    const parsedYear = parseInt(graduationYear, 10);
+    const parsedYear = Number.parseInt(graduationYear, 10);
     if (parsedYear && parsedYear >= 1990 && parsedYear <= 2100) {
-      conditions.push('u.graduation_year = ?');
-      params.push(parsedYear);
+      andConditions.push({ graduation_year: parsedYear });
     }
 
-    const whereClause = conditions.join(' AND ');
+    const filter = andConditions.length === 1 ? andConditions[0] : { $and: andConditions };
 
-    // Total matching count for pagination
-    const countQuery = `SELECT COUNT(*) AS total FROM users u WHERE ${whereClause}`;
-    const [countRows] = await pool.query(countQuery, params);
-    const total = countRows[0] ? countRows[0].total : 0;
+    const [total, studentDocs] = await Promise.all([
+      User.countDocuments(filter),
+      User.find(filter)
+        .select('name department college bio avatar_initials profile_picture graduation_year created_at')
+        .sort({ created_at: -1, _id: -1 })
+        .skip(offset)
+        .limit(safeLimit),
+    ]);
+
     const totalPages = Math.max(1, Math.ceil(total / safeLimit));
 
-    // Fetch page of public student cards
-    const listQuery = `
-      SELECT
-        u.id,
-        u.name,
-        u.department,
-        u.college,
-        u.bio,
-        u.avatar_initials,
-        u.profile_picture,
-        u.graduation_year,
-        u.created_at,
-        (SELECT COUNT(*) FROM projects p WHERE p.user_id = u.id) AS projects_count,
-        (SELECT COUNT(*) FROM achievements a WHERE a.user_id = u.id) AS achievements_count,
-        (SELECT COUNT(*) FROM skills sk WHERE sk.user_id = u.id) AS skills_count
-      FROM users u
-      WHERE ${whereClause}
-      ORDER BY u.created_at DESC, u.id DESC
-      LIMIT ? OFFSET ?
-    `;
+    const skillsByUser = {};
+    const skillsCountByUser = {};
+    const projectsCountByUser = {};
+    const achievementsCountByUser = {};
 
-    const [students] = await pool.query(listQuery, [...params, safeLimit, offset]);
+    if (studentDocs.length > 0) {
+      const studentObjectIds = studentDocs.map((s) => s._id);
 
-    // Batch fetch top skills for returned students (avoids N+1 queries)
-    let skillsByUser = {};
-    if (students.length > 0) {
-      const studentIds = students.map((s) => s.id);
-      const placeholders = studentIds.map(() => '?').join(',');
-      const [skillRows] = await pool.query(
-        `SELECT user_id, name, category, proficiency_level, progress
-         FROM skills
-         WHERE user_id IN (${placeholders})
-         ORDER BY progress DESC, id DESC`,
-        studentIds
-      );
+      const [skillRows, projectCounts, achievementCounts] = await Promise.all([
+        Skill.find({ user_id: { $in: studentObjectIds } })
+          .select('user_id name progress')
+          .sort({ progress: -1, _id: -1 })
+          .lean(),
+        Project.aggregate([
+          { $match: { user_id: { $in: studentObjectIds } } },
+          { $group: { _id: '$user_id', count: { $sum: 1 } } },
+        ]),
+        Achievement.aggregate([
+          { $match: { user_id: { $in: studentObjectIds } } },
+          { $group: { _id: '$user_id', count: { $sum: 1 } } },
+        ]),
+      ]);
+
       for (const row of skillRows) {
-        if (!skillsByUser[row.user_id]) skillsByUser[row.user_id] = [];
-        if (skillsByUser[row.user_id].length < 4) {
-          skillsByUser[row.user_id].push(row.name);
+        const uid = String(row.user_id);
+        skillsCountByUser[uid] = (skillsCountByUser[uid] || 0) + 1;
+        if (!skillsByUser[uid]) skillsByUser[uid] = [];
+        if (skillsByUser[uid].length < 4) {
+          skillsByUser[uid].push(row.name);
         }
+      }
+
+      for (const row of projectCounts) {
+        projectsCountByUser[String(row._id)] = Number(row.count || 0);
+      }
+
+      for (const row of achievementCounts) {
+        achievementsCountByUser[String(row._id)] = Number(row.count || 0);
       }
     }
 
-    const formattedStudents = students.map((s) => ({
-      id: s.id,
-      name: s.name,
-      department: s.department,
-      college: s.college,
-      bio: s.bio,
-      avatar_initials: s.avatar_initials,
-      profile_picture: s.profile_picture,
-      graduation_year: s.graduation_year || null,
-      created_at: s.created_at,
-      projects_count: Number(s.projects_count || 0),
-      achievements_count: Number(s.achievements_count || 0),
-      skills_count: Number(s.skills_count || 0),
-      skills: skillsByUser[s.id] || [],
-    }));
+    const formattedStudents = studentDocs.map((doc) => {
+      const s = doc.toJSON();
+      return {
+        id: s.id,
+        name: s.name,
+        department: s.department,
+        college: s.college,
+        bio: s.bio,
+        avatar_initials: s.avatar_initials,
+        profile_picture: s.profile_picture,
+        graduation_year: s.graduation_year || null,
+        created_at: s.created_at,
+        projects_count: projectsCountByUser[s.id] || 0,
+        achievements_count: achievementsCountByUser[s.id] || 0,
+        skills_count: skillsCountByUser[s.id] || 0,
+        skills: skillsByUser[s.id] || [],
+      };
+    });
 
     return {
       students: formattedStudents,
@@ -142,100 +162,73 @@ class StudentModel {
     };
   }
 
-  /**
-   * Fetch aggregate public directory statistics
-   * @returns {Promise<object>}
-   */
   static async getDirectoryStats() {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
+    const publicUsers = await User.find({ is_public: true }).select('_id department').lean();
+    const publicUserIds = publicUsers.map((u) => u._id);
 
-    const [[studentStats]] = await pool.query(
-      'SELECT COUNT(*) AS totalStudents, COUNT(DISTINCT department) AS totalDepartments FROM users WHERE is_public = TRUE'
+    const departmentsSet = new Set(
+      publicUsers.map((u) => String(u.department || '').trim()).filter(Boolean)
     );
-    const [[skillStats]] = await pool.query(
-      'SELECT COUNT(*) AS totalSkills FROM skills s INNER JOIN users u ON u.id = s.user_id WHERE u.is_public = TRUE'
-    );
-    const [[projectStats]] = await pool.query(
-      'SELECT COUNT(*) AS totalProjects FROM projects p INNER JOIN users u ON u.id = p.user_id WHERE u.is_public = TRUE'
-    );
+
+    const [totalSkills, totalProjects] = publicUserIds.length
+      ? await Promise.all([
+          Skill.countDocuments({ user_id: { $in: publicUserIds } }),
+          Project.countDocuments({ user_id: { $in: publicUserIds } }),
+        ])
+      : [0, 0];
 
     return {
-      totalStudents: Number(studentStats ? studentStats.totalStudents : 0),
-      totalDepartments: Number(studentStats ? studentStats.totalDepartments : 0),
-      totalSkills: Number(skillStats ? skillStats.totalSkills : 0),
-      totalProjects: Number(projectStats ? projectStats.totalProjects : 0),
+      totalStudents: publicUsers.length,
+      totalDepartments: departmentsSet.size,
+      totalSkills,
+      totalProjects,
     };
   }
 
-  /**
-   * Fetch complete public profile for a student by ID
-   * Returns null if user does not exist; returns { hidden: true } if is_public = FALSE
-   * @param {number} studentId
-   * @returns {Promise<object|null>}
-   */
   static async findPublicProfileById(studentId) {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
+    const validId = parseObjectId(studentId);
+    if (!validId) return null;
 
-    const [userRows] = await pool.query(
-      `SELECT id, name, department, college, bio, avatar_initials, profile_picture, is_public, graduation_year, created_at
-       FROM users
-       WHERE id = ?
-       LIMIT 1`,
-      [studentId]
+    const userDoc = await User.findById(validId).select(
+      'name department college bio avatar_initials profile_picture is_public graduation_year created_at'
     );
-
-    if (userRows.length === 0) return null;
-
-    const userRow = userRows[0];
-    if (!userRow.is_public) {
+    if (!userDoc) return null;
+    if (!userDoc.is_public) {
       return { hidden: true };
     }
 
+    const studentJson = userDoc.toJSON();
     const student = {
-      id: userRow.id,
-      name: userRow.name,
-      department: userRow.department,
-      college: userRow.college,
-      bio: userRow.bio,
-      avatar_initials: userRow.avatar_initials,
-      profile_picture: userRow.profile_picture,
-      graduation_year: userRow.graduation_year || null,
-      created_at: userRow.created_at,
+      id: studentJson.id,
+      name: studentJson.name,
+      department: studentJson.department,
+      college: studentJson.college,
+      bio: studentJson.bio,
+      avatar_initials: studentJson.avatar_initials,
+      profile_picture: studentJson.profile_picture,
+      graduation_year: studentJson.graduation_year || null,
+      created_at: studentJson.created_at,
     };
 
-    const [skills] = await pool.query(
-      `SELECT id, name, category, proficiency_level, progress
-       FROM skills
-       WHERE user_id = ?
-       ORDER BY progress DESC, id DESC`,
-      [studentId]
-    );
+    const [skillDocs, projectDocs, certDocs, achDocs] = await Promise.all([
+      Skill.find({ user_id: validId })
+        .select('name category proficiency_level progress')
+        .sort({ progress: -1, _id: -1 }),
+      Project.find({ user_id: validId })
+        .select('title description technologies project_url github_url status created_at')
+        .sort({ updated_at: -1, _id: -1 }),
+      Certificate.find({ user_id: validId })
+        .select('title issuing_organization issue_date credential_id credential_url created_at')
+        .sort({ created_at: -1, _id: -1 }),
+      Achievement.find({ user_id: validId })
+        .select('title description category achievement_date issuing_organization credential_url created_at')
+        .sort({ created_at: -1, _id: -1 }),
+    ]);
 
-    const [projects] = await pool.query(
-      `SELECT id, title, description, technologies, project_url, github_url, status, created_at
-       FROM projects
-       WHERE user_id = ?
-       ORDER BY updated_at DESC, id DESC`,
-      [studentId]
-    );
-
-    const [certificates] = await pool.query(
-      `SELECT id, title, issuing_organization, issue_date, credential_id, credential_url, created_at
-       FROM certificates
-       WHERE user_id = ?
-       ORDER BY created_at DESC, id DESC`,
-      [studentId]
-    );
-
-    const [achievements] = await pool.query(
-      `SELECT id, title, description, category, achievement_date, issuing_organization, credential_url, created_at
-       FROM achievements
-       WHERE user_id = ?
-       ORDER BY created_at DESC, id DESC`,
-      [studentId]
-    );
+    const skills = skillDocs.map((d) => d.toJSON());
+    const projects = projectDocs.map((d) => d.toJSON());
+    const certificates = certDocs.map((d) => d.toJSON());
+    const achievements = achDocs.map((d) => d.toJSON());
 
     return {
       hidden: false,

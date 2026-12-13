@@ -1,60 +1,34 @@
-const { getPool } = require('../config/db');
+const { mongoose } = require('../config/mongodb');
+const Resume = require('./mongoose/Resume');
+const { parseObjectId } = require('../utils/controllerHelpers');
 
 /**
- * Resume Model - handles MySQL database operations for student resumes
+ * Resume Model - MongoDB/Mongoose operations for student resumes
  */
 class ResumeModel {
-  /**
-   * Find all resumes belonging to a student
-   * @param {number} userId
-   * @returns {Promise<Array>}
-   */
   static async findByUserId(userId) {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
+    const validUserId = parseObjectId(userId);
+    if (!validUserId) return [];
 
-    const query = `
-      SELECT id, user_id, file_name, file_path, file_type, file_size, is_primary, created_at, updated_at
-      FROM resumes
-      WHERE user_id = ?
-      ORDER BY is_primary DESC, created_at DESC, id DESC
-    `;
-    const [rows] = await pool.query(query, [userId]);
-    return rows.map((row) => ({
-      ...row,
-      is_primary: Boolean(row.is_primary),
-    }));
+    const docs = await Resume.find({ user_id: validUserId }).sort({
+      is_primary: -1,
+      created_at: -1,
+      _id: -1,
+    });
+    return docs.map((doc) => doc.toJSON());
   }
 
-  /**
-   * Find a single resume by ID belonging to a specific student
-   * @param {number} id
-   * @param {number} userId
-   * @returns {Promise<object|null>}
-   */
   static async findByIdAndUser(id, userId) {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
+    const validId = parseObjectId(id);
+    const validUserId = parseObjectId(userId);
+    if (!validId || !validUserId) return null;
 
-    const query = `
-      SELECT id, user_id, file_name, file_path, file_type, file_size, is_primary, created_at, updated_at
-      FROM resumes
-      WHERE id = ? AND user_id = ?
-      LIMIT 1
-    `;
-    const [rows] = await pool.query(query, [id, userId]);
-    if (rows.length === 0) return null;
-    return {
-      ...rows[0],
-      is_primary: Boolean(rows[0].is_primary),
-    };
+    const doc = await Resume.findOne({ _id: validId, user_id: validUserId });
+    return doc ? doc.toJSON() : null;
   }
 
   /**
-   * Create a new resume record for a student
-   * Enforces at most one primary resume per student atomically
-   * @param {object} data
-   * @returns {Promise<object>}
+   * Create a new resume record atomically while guaranteeing at most one primary resume per student
    */
   static async create({
     userId,
@@ -64,131 +38,90 @@ class ResumeModel {
     fileSize,
     isPrimary = false,
   }) {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
+    const validUserId = parseObjectId(userId);
+    if (!validUserId) throw new Error('Valid user ID is required.');
 
-    const conn = await pool.getConnection();
+    const session = await mongoose.startSession();
     try {
-      await conn.beginTransaction();
+      let createdDoc = null;
+      await session.withTransaction(async () => {
+        const existingCount = await Resume.countDocuments({ user_id: validUserId }).session(session);
+        const shouldBePrimary = existingCount === 0 ? true : Boolean(isPrimary);
 
-      // Check existing resume count; auto-set first resume as primary
-      const [existing] = await conn.query(
-        'SELECT COUNT(*) as total FROM resumes WHERE user_id = ?',
-        [userId]
-      );
-      const shouldBePrimary = existing[0].total === 0 ? true : Boolean(isPrimary);
+        if (shouldBePrimary) {
+          await Resume.updateMany(
+            { user_id: validUserId, is_primary: true },
+            { $set: { is_primary: false } }
+          ).session(session);
+        }
 
-      if (shouldBePrimary) {
-        await conn.query('UPDATE resumes SET is_primary = FALSE WHERE user_id = ?', [userId]);
-      }
-
-      const insertQuery = `
-        INSERT INTO resumes (user_id, file_name, file_path, file_type, file_size, is_primary)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `;
-      const [result] = await conn.query(insertQuery, [
-        userId,
-        fileName,
-        filePath,
-        fileType,
-        fileSize,
-        shouldBePrimary,
-      ]);
-
-      await conn.commit();
-      return this.findByIdAndUser(result.insertId, userId);
-    } catch (error) {
-      await conn.rollback();
-      throw error;
+        const [doc] = await Resume.create(
+          [
+            {
+              user_id: validUserId,
+              file_name: fileName,
+              file_path: filePath,
+              file_type: fileType,
+              file_size: fileSize,
+              is_primary: shouldBePrimary,
+            },
+          ],
+          { session }
+        );
+        createdDoc = doc;
+      });
+      return createdDoc ? createdDoc.toJSON() : null;
     } finally {
-      conn.release();
+      await session.endSession();
     }
   }
 
-  /**
-   * Set a specific resume as the primary resume for a student
-   * Ensures only one primary resume exists per student
-   * @param {number} id
-   * @param {number} userId
-   * @returns {Promise<object|null>}
-   */
   static async setPrimary(id, userId) {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
+    const validId = parseObjectId(id);
+    const validUserId = parseObjectId(userId);
+    if (!validId || !validUserId) return null;
 
-    const conn = await pool.getConnection();
-    try {
-      await conn.beginTransaction();
-
-      const [check] = await conn.query(
-        'SELECT id FROM resumes WHERE id = ? AND user_id = ? LIMIT 1',
-        [id, userId]
-      );
-      if (check.length === 0) {
-        await conn.rollback();
-        return null;
-      }
-
-      await conn.query('UPDATE resumes SET is_primary = FALSE WHERE user_id = ?', [userId]);
-      await conn.query('UPDATE resumes SET is_primary = TRUE WHERE id = ? AND user_id = ?', [id, userId]);
-
-      await conn.commit();
-      return this.findByIdAndUser(id, userId);
-    } catch (error) {
-      await conn.rollback();
-      throw error;
-    } finally {
-      conn.release();
-    }
+    const updated = await Resume.setPrimaryForUser(validId, validUserId);
+    return updated ? updated.toJSON() : null;
   }
 
   /**
-   * Delete a resume belonging to a student
-   * If the deleted resume was primary, promotes the most recent remaining resume
-   * @param {number} id
-   * @param {number} userId
-   * @returns {Promise<boolean>}
+   * Delete a resume and automatically promote the newest remaining resume if it was primary
    */
   static async delete(id, userId) {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
+    const validId = parseObjectId(id);
+    const validUserId = parseObjectId(userId);
+    if (!validId || !validUserId) return false;
 
-    const conn = await pool.getConnection();
+    const session = await mongoose.startSession();
     try {
-      await conn.beginTransaction();
-
-      const [existing] = await conn.query(
-        'SELECT id, is_primary FROM resumes WHERE id = ? AND user_id = ? LIMIT 1',
-        [id, userId]
-      );
-      if (existing.length === 0) {
-        await conn.rollback();
-        return false;
-      }
-
-      const wasPrimary = Boolean(existing[0].is_primary);
-      await conn.query('DELETE FROM resumes WHERE id = ? AND user_id = ?', [id, userId]);
-
-      if (wasPrimary) {
-        const [nextResume] = await conn.query(
-          'SELECT id FROM resumes WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
-          [userId]
+      let deleted = false;
+      await session.withTransaction(async () => {
+        const existing = await Resume.findOne({ _id: validId, user_id: validUserId }).session(
+          session
         );
-        if (nextResume.length > 0) {
-          await conn.query('UPDATE resumes SET is_primary = TRUE WHERE id = ? AND user_id = ?', [
-            nextResume[0].id,
-            userId,
-          ]);
+        if (!existing) {
+          deleted = false;
+          return;
         }
-      }
 
-      await conn.commit();
-      return true;
-    } catch (error) {
-      await conn.rollback();
-      throw error;
+        const wasPrimary = Boolean(existing.is_primary);
+        await Resume.deleteOne({ _id: validId, user_id: validUserId }).session(session);
+
+        if (wasPrimary) {
+          const nextResume = await Resume.findOne({ user_id: validUserId })
+            .sort({ created_at: -1, _id: -1 })
+            .session(session);
+          if (nextResume) {
+            nextResume.is_primary = true;
+            await nextResume.save({ session });
+          }
+        }
+        deleted = true;
+      });
+      return deleted;
     } finally {
-      conn.release();
+      await session.endSession();
     }
   }
 }

@@ -1,21 +1,18 @@
-const { validationResult } = require('express-validator');
 const ProjectModel = require('../models/projectModel');
 const UserModel = require('../models/userModel');
-const { getDbStatus } = require('../config/db');
+const {
+  sendValidationErrorIfAny,
+  sendDbUnavailableIfNeeded,
+  parseObjectId,
+} = require('../utils/controllerHelpers');
 
 /**
- * Retrieve all projects for the authenticated student
+ * Retrieve all projects for the authenticated student.
  * GET /api/projects
  */
 async function getProjects(req, res, next) {
   try {
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
     const projects = await ProjectModel.findByUserId(req.user.id);
 
@@ -30,39 +27,15 @@ async function getProjects(req, res, next) {
 }
 
 /**
- * Add a new project
+ * Add a new project.
  * POST /api/projects
  */
 async function addProject(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array().map(err => ({
-          field: err.path,
-          message: err.msg,
-        })),
-      });
-    }
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
-
-    const {
-      title,
-      description,
-      technologies,
-      project_url,
-      github_url,
-      status,
-    } = req.body;
+    const { title, description, technologies, project_url, github_url, status } = req.body;
 
     const newProject = await ProjectModel.create({
       userId: req.user.id,
@@ -85,32 +58,15 @@ async function addProject(req, res, next) {
 }
 
 /**
- * Update an existing project
+ * Update an existing project.
  * PUT /api/projects/:id
  */
 async function updateProject(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array().map(err => ({
-          field: err.path,
-          message: err.msg,
-        })),
-      });
-    }
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
-
-    const projectId = parseInt(req.params.id, 10);
+    const projectId = parseObjectId(req.params.id);
     if (!projectId) {
       return res.status(400).json({
         success: false,
@@ -118,7 +74,6 @@ async function updateProject(req, res, next) {
       });
     }
 
-    // Verify ownership: project must exist and belong strictly to authenticated student
     const existing = await ProjectModel.findByIdAndUser(projectId, req.user.id);
     if (!existing) {
       return res.status(404).json({
@@ -127,14 +82,7 @@ async function updateProject(req, res, next) {
       });
     }
 
-    const {
-      title,
-      description,
-      technologies,
-      project_url,
-      github_url,
-      status,
-    } = req.body;
+    const { title, description, technologies, project_url, github_url, status } = req.body;
 
     const updatedProject = await ProjectModel.update(projectId, req.user.id, {
       title,
@@ -156,20 +104,14 @@ async function updateProject(req, res, next) {
 }
 
 /**
- * Delete a project
+ * Delete a project.
  * DELETE /api/projects/:id
  */
 async function deleteProject(req, res, next) {
   try {
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
-    const projectId = parseInt(req.params.id, 10);
+    const projectId = parseObjectId(req.params.id);
     if (!projectId) {
       return res.status(400).json({
         success: false,
@@ -177,7 +119,6 @@ async function deleteProject(req, res, next) {
       });
     }
 
-    // Verify ownership: project must exist and belong strictly to authenticated student
     const existing = await ProjectModel.findByIdAndUser(projectId, req.user.id);
     if (!existing) {
       return res.status(404).json({
@@ -198,21 +139,15 @@ async function deleteProject(req, res, next) {
 }
 
 /**
- * Retrieve public projects for a student's public showcase
+ * Retrieve public projects for a student's public showcase.
  * GET /api/projects/public/:studentId
  */
 async function getPublicProjects(req, res, next) {
   try {
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
-    const studentId = parseInt(req.params.studentId, 10);
-    if (!studentId || isNaN(studentId) || studentId <= 0) {
+    const studentId = parseObjectId(req.params.studentId);
+    if (!studentId) {
       return res.status(400).json({
         success: false,
         message: 'A valid student ID is required.',

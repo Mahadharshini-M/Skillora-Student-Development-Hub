@@ -8,8 +8,8 @@ const router = express.Router();
 
 const idParamValidation = [
   param('id')
-    .isInt({ min: 1 })
-    .withMessage('A valid positive resume ID is required'),
+    .isMongoId()
+    .withMessage('A valid resume ID is required'),
 ];
 
 // All resume routes require JWT authentication (private student documents)

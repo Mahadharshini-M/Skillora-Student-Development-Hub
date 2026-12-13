@@ -149,8 +149,8 @@ const addAchievementValidationRules = [
 // Validation rules for updating an achievement
 const updateAchievementValidationRules = [
   param('id')
-    .isInt({ min: 1 })
-    .withMessage('A valid positive achievement ID is required'),
+    .isMongoId()
+    .withMessage('A valid achievement ID is required'),
   body('title')
     .optional()
     .trim()
@@ -230,6 +230,6 @@ router.post('/', addAchievementValidationRules, achievementsController.addAchiev
 router.put('/:id', updateAchievementValidationRules, achievementsController.updateAchievement);
 
 // DELETE /api/achievements/:id - Delete an achievement
-router.delete('/:id', param('id').isInt({ min: 1 }), achievementsController.deleteAchievement);
+router.delete('/:id', param('id').isMongoId(), achievementsController.deleteAchievement);
 
 module.exports = router;

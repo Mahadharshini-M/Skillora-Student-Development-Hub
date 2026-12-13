@@ -1,25 +1,21 @@
-const { validationResult } = require('express-validator');
 const AchievementModel = require('../models/achievementModel');
 const UserModel = require('../models/userModel');
-const { getDbStatus } = require('../config/db');
+const {
+  sendValidationErrorIfAny,
+  sendDbUnavailableIfNeeded,
+  parseObjectId,
+} = require('../utils/controllerHelpers');
 
 /**
- * Retrieve all achievements for the authenticated student
+ * Retrieve all achievements for the authenticated student.
  * GET /api/achievements
  */
 async function getAchievements(req, res, next) {
   try {
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
     const achievements = await AchievementModel.findByUserId(req.user.id);
 
-    // Calculate category breakdown
     const categoryStats = achievements.reduce((acc, ach) => {
       acc[ach.category] = (acc[ach.category] || 0) + 1;
       return acc;
@@ -40,30 +36,13 @@ async function getAchievements(req, res, next) {
 }
 
 /**
- * Add a new achievement
+ * Add a new achievement.
  * POST /api/achievements
  */
 async function addAchievement(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array().map((err) => ({
-          field: err.path,
-          message: err.msg,
-        })),
-      });
-    }
-
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
     const {
       title,
@@ -77,18 +56,14 @@ async function addAchievement(req, res, next) {
       credentialUrl,
     } = req.body;
 
-    const date = achievement_date || achievementDate;
-    const org = issuing_organization || issuingOrganization;
-    const credUrl = credential_url || credentialUrl;
-
     const newAchievement = await AchievementModel.create({
       userId: req.user.id,
       title,
       description,
       category,
-      achievementDate: date,
-      issuingOrganization: org,
-      credentialUrl: credUrl,
+      achievementDate: achievement_date || achievementDate,
+      issuingOrganization: issuing_organization || issuingOrganization,
+      credentialUrl: credential_url || credentialUrl,
     });
 
     return res.status(201).json({
@@ -102,32 +77,22 @@ async function addAchievement(req, res, next) {
 }
 
 /**
- * Update an existing achievement
+ * Update an existing achievement.
  * PUT /api/achievements/:id
  */
 async function updateAchievement(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
+
+    const achievementId = parseObjectId(req.params.id);
+    if (!achievementId) {
       return res.status(400).json({
         success: false,
-        message: 'Validation failed',
-        errors: errors.array().map((err) => ({
-          field: err.path,
-          message: err.msg,
-        })),
+        message: 'A valid positive achievement ID is required.',
       });
     }
 
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
-
-    const achievementId = parseInt(req.params.id, 10);
     const existing = await AchievementModel.findByIdAndUser(achievementId, req.user.id);
     if (!existing) {
       return res.status(404).json({
@@ -160,32 +125,22 @@ async function updateAchievement(req, res, next) {
 }
 
 /**
- * Delete an achievement
+ * Delete an achievement.
  * DELETE /api/achievements/:id
  */
 async function deleteAchievement(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
+
+    const achievementId = parseObjectId(req.params.id);
+    if (!achievementId) {
       return res.status(400).json({
         success: false,
-        message: 'Validation failed',
-        errors: errors.array().map((err) => ({
-          field: err.path,
-          message: err.msg,
-        })),
+        message: 'A valid positive achievement ID is required.',
       });
     }
 
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
-
-    const achievementId = parseInt(req.params.id, 10);
     const existing = await AchievementModel.findByIdAndUser(achievementId, req.user.id);
     if (!existing) {
       return res.status(404).json({
@@ -206,21 +161,15 @@ async function deleteAchievement(req, res, next) {
 }
 
 /**
- * Retrieve public achievements for a student's portfolio showcase
+ * Retrieve public achievements for a student's portfolio showcase.
  * GET /api/achievements/public/:studentId
  */
 async function getPublicAchievements(req, res, next) {
   try {
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
-    const studentId = parseInt(req.params.studentId, 10);
-    if (!studentId || isNaN(studentId) || studentId <= 0) {
+    const studentId = parseObjectId(req.params.studentId);
+    if (!studentId) {
       return res.status(400).json({
         success: false,
         message: 'A valid student ID is required.',

@@ -1,23 +1,22 @@
-const { validationResult } = require('express-validator');
 const SkillModel = require('../models/skillModel');
-const { getDbStatus } = require('../config/db');
+const {
+  sendValidationErrorIfAny,
+  sendDbUnavailableIfNeeded,
+  parseObjectId,
+} = require('../utils/controllerHelpers');
 
 /**
- * Retrieve all skills for the authenticated student
+ * Retrieve all skills for the authenticated student.
  * GET /api/skills
  */
 async function getSkills(req, res, next) {
   try {
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
-    const skills = await SkillModel.findByUserId(req.user.id);
-    const stats = await SkillModel.getStats(req.user.id);
+    const [skills, stats] = await Promise.all([
+      SkillModel.findByUserId(req.user.id),
+      SkillModel.getStats(req.user.id),
+    ]);
 
     return res.status(200).json({
       success: true,
@@ -31,34 +30,16 @@ async function getSkills(req, res, next) {
 }
 
 /**
- * Add a new skill
+ * Add a new skill.
  * POST /api/skills
  */
 async function addSkill(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array().map(err => ({
-          field: err.path,
-          message: err.msg,
-        })),
-      });
-    }
-
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
     const { name, category, proficiency_level, progress } = req.body;
 
-    // Check duplicate skill name for this student
     const existing = await SkillModel.findByNameAndUser(name, req.user.id);
     if (existing) {
       return res.status(409).json({
@@ -86,32 +67,15 @@ async function addSkill(req, res, next) {
 }
 
 /**
- * Update an existing skill
+ * Update an existing skill.
  * PUT /api/skills/:id
  */
 async function updateSkill(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array().map(err => ({
-          field: err.path,
-          message: err.msg,
-        })),
-      });
-    }
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
-
-    const skillId = parseInt(req.params.id, 10);
+    const skillId = parseObjectId(req.params.id);
     if (!skillId) {
       return res.status(400).json({
         success: false,
@@ -119,7 +83,6 @@ async function updateSkill(req, res, next) {
       });
     }
 
-    // Ensure the skill exists and belongs to the authenticated student
     const existing = await SkillModel.findByIdAndUser(skillId, req.user.id);
     if (!existing) {
       return res.status(404).json({
@@ -130,7 +93,6 @@ async function updateSkill(req, res, next) {
 
     const { name, category, proficiency_level, progress } = req.body;
 
-    // If changing name, ensure new name is not a duplicate
     if (name && name.trim().toLowerCase() !== existing.name.toLowerCase()) {
       const duplicate = await SkillModel.findByNameAndUser(name, req.user.id, skillId);
       if (duplicate) {
@@ -159,20 +121,14 @@ async function updateSkill(req, res, next) {
 }
 
 /**
- * Delete a skill
+ * Delete a skill.
  * DELETE /api/skills/:id
  */
 async function deleteSkill(req, res, next) {
   try {
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
-    const skillId = parseInt(req.params.id, 10);
+    const skillId = parseObjectId(req.params.id);
     if (!skillId) {
       return res.status(400).json({
         success: false,
@@ -180,7 +136,6 @@ async function deleteSkill(req, res, next) {
       });
     }
 
-    // Ensure skill exists and belongs strictly to authenticated student
     const existing = await SkillModel.findByIdAndUser(skillId, req.user.id);
     if (!existing) {
       return res.status(404).json({

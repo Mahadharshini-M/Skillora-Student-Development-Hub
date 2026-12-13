@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.local
+*.log
+.DS_Store
+Thumbs.db
+
+# Personal certificate assets excluded from public repository and Vercel deployments
+public/assets/images/certificates/

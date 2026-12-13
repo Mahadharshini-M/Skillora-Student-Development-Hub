@@ -1,60 +1,27 @@
-const { getPool } = require('../config/db');
+const Certificate = require('./mongoose/Certificate');
+const { parseObjectId } = require('../utils/controllerHelpers');
 
 /**
- * Certificate Model - handles MySQL database operations for student certificates
+ * Certificate Model - MongoDB/Mongoose operations for student certificates
  */
 class CertificateModel {
-  /**
-   * Find all certificates belonging to a student
-   * @param {number} userId
-   * @returns {Promise<Array>}
-   */
   static async findByUserId(userId) {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
+    const validUserId = parseObjectId(userId);
+    if (!validUserId) return [];
 
-    const query = `
-      SELECT id, user_id, title, issuing_organization, issue_date, credential_id, credential_url, certificate_file, created_at, updated_at
-      FROM certificates
-      WHERE user_id = ?
-      ORDER BY created_at DESC, id DESC
-    `;
-    const [rows] = await pool.query(query, [userId]);
-    return rows;
+    const docs = await Certificate.find({ user_id: validUserId }).sort({ created_at: -1, _id: -1 });
+    return docs.map((doc) => doc.toJSON());
   }
 
-  /**
-   * Find a single certificate by ID belonging to a specific student
-   * @param {number} id
-   * @param {number} userId
-   * @returns {Promise<object|null>}
-   */
   static async findByIdAndUser(id, userId) {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
+    const validId = parseObjectId(id);
+    const validUserId = parseObjectId(userId);
+    if (!validId || !validUserId) return null;
 
-    const query = `
-      SELECT id, user_id, title, issuing_organization, issue_date, credential_id, credential_url, certificate_file, created_at, updated_at
-      FROM certificates
-      WHERE id = ? AND user_id = ?
-      LIMIT 1
-    `;
-    const [rows] = await pool.query(query, [id, userId]);
-    return rows.length > 0 ? rows[0] : null;
+    const doc = await Certificate.findOne({ _id: validId, user_id: validUserId });
+    return doc ? doc.toJSON() : null;
   }
 
-  /**
-   * Create a new certificate for a student
-   * @param {object} certData
-   * @param {number} certData.userId
-   * @param {string} certData.title
-   * @param {string} certData.issuingOrganization
-   * @param {string} certData.issueDate
-   * @param {string} [certData.credentialId]
-   * @param {string} [certData.credentialUrl]
-   * @param {string} [certData.certificateFile]
-   * @returns {Promise<object>} Created certificate
-   */
   static async create({
     userId,
     title,
@@ -64,141 +31,105 @@ class CertificateModel {
     credentialUrl = null,
     certificateFile = null,
   }) {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
+    const doc = await Certificate.create({
+      user_id: userId,
+      title: String(title || '').trim(),
+      issuing_organization: String(issuingOrganization || '').trim(),
+      issue_date: String(issueDate || '').trim(),
+      credential_id:
+        credentialId && String(credentialId).trim() ? String(credentialId).trim() : null,
+      credential_url:
+        credentialUrl && String(credentialUrl).trim() ? String(credentialUrl).trim() : null,
+      certificate_file:
+        certificateFile && String(certificateFile).trim()
+          ? String(certificateFile).trim()
+          : null,
+    });
 
-    const cleanTitle = title.trim();
-    const cleanOrg = issuingOrganization.trim();
-    const cleanDate = issueDate.trim();
-    const cleanCredId = credentialId && credentialId.trim() ? credentialId.trim() : null;
-    const cleanCredUrl = credentialUrl && credentialUrl.trim() ? credentialUrl.trim() : null;
-    const cleanFile = certificateFile && certificateFile.trim() ? certificateFile.trim() : null;
-
-    const query = `
-      INSERT INTO certificates (user_id, title, issuing_organization, issue_date, credential_id, credential_url, certificate_file)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `;
-    const [result] = await pool.query(query, [
-      userId,
-      cleanTitle,
-      cleanOrg,
-      cleanDate,
-      cleanCredId,
-      cleanCredUrl,
-      cleanFile,
-    ]);
-
-    return this.findByIdAndUser(result.insertId, userId);
+    return doc.toJSON();
   }
 
-  /**
-   * Update an existing certificate belonging to a student
-   * @param {number} id
-   * @param {number} userId
-   * @param {object} updates
-   * @returns {Promise<object|null>} Updated certificate
-   */
   static async update(id, userId, updates) {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
+    const validId = parseObjectId(id);
+    const validUserId = parseObjectId(userId);
+    if (!validId || !validUserId) return null;
 
-    const fields = [];
-    const values = [];
+    const setFields = {};
 
     if (updates.title !== undefined) {
-      fields.push('title = ?');
-      values.push(updates.title.trim());
+      setFields.title = String(updates.title).trim();
     }
     if (updates.issuing_organization !== undefined || updates.issuingOrganization !== undefined) {
-      const org = updates.issuing_organization !== undefined ? updates.issuing_organization : updates.issuingOrganization;
-      fields.push('issuing_organization = ?');
-      values.push(org.trim());
+      const org =
+        updates.issuing_organization !== undefined
+          ? updates.issuing_organization
+          : updates.issuingOrganization;
+      setFields.issuing_organization = String(org).trim();
     }
     if (updates.issue_date !== undefined || updates.issueDate !== undefined) {
-      const date = updates.issue_date !== undefined ? updates.issue_date : updates.issueDate;
-      fields.push('issue_date = ?');
-      values.push(date.trim());
+      const date =
+        updates.issue_date !== undefined ? updates.issue_date : updates.issueDate;
+      setFields.issue_date = String(date).trim();
     }
     if (updates.credential_id !== undefined || updates.credentialId !== undefined) {
-      const credId = updates.credential_id !== undefined ? updates.credential_id : updates.credentialId;
-      fields.push('credential_id = ?');
-      values.push(credId && credId.trim() ? credId.trim() : null);
+      const credId =
+        updates.credential_id !== undefined ? updates.credential_id : updates.credentialId;
+      setFields.credential_id =
+        credId && String(credId).trim() ? String(credId).trim() : null;
     }
     if (updates.credential_url !== undefined || updates.credentialUrl !== undefined) {
-      const credUrl = updates.credential_url !== undefined ? updates.credential_url : updates.credentialUrl;
-      fields.push('credential_url = ?');
-      values.push(credUrl && credUrl.trim() ? credUrl.trim() : null);
+      const credUrl =
+        updates.credential_url !== undefined ? updates.credential_url : updates.credentialUrl;
+      setFields.credential_url =
+        credUrl && String(credUrl).trim() ? String(credUrl).trim() : null;
     }
     if (updates.certificate_file !== undefined || updates.certificateFile !== undefined) {
-      const certFile = updates.certificate_file !== undefined ? updates.certificate_file : updates.certificateFile;
-      fields.push('certificate_file = ?');
-      values.push(certFile && certFile.trim() ? certFile.trim() : null);
+      const certFile =
+        updates.certificate_file !== undefined
+          ? updates.certificate_file
+          : updates.certificateFile;
+      setFields.certificate_file =
+        certFile && String(certFile).trim() ? String(certFile).trim() : null;
     }
 
-    if (fields.length === 0) {
-      return this.findByIdAndUser(id, userId);
+    if (Object.keys(setFields).length === 0) {
+      return this.findByIdAndUser(validId, validUserId);
     }
 
-    values.push(id, userId);
-    const query = `
-      UPDATE certificates
-      SET ${fields.join(', ')}
-      WHERE id = ? AND user_id = ?
-    `;
+    const updated = await Certificate.findOneAndUpdate(
+      { _id: validId, user_id: validUserId },
+      { $set: setFields },
+      { new: true, runValidators: true }
+    );
 
-    const [result] = await pool.query(query, values);
-    if (result.affectedRows === 0) return null;
-
-    return this.findByIdAndUser(id, userId);
+    return updated ? updated.toJSON() : null;
   }
 
-  /**
-   * Delete a certificate belonging to a student
-   * @param {number} id
-   * @param {number} userId
-   * @returns {Promise<boolean>}
-   */
   static async delete(id, userId) {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
+    const validId = parseObjectId(id);
+    const validUserId = parseObjectId(userId);
+    if (!validId || !validUserId) return false;
 
-    const query = 'DELETE FROM certificates WHERE id = ? AND user_id = ?';
-    const [result] = await pool.query(query, [id, userId]);
-    return result.affectedRows > 0;
+    const result = await Certificate.deleteOne({ _id: validId, user_id: validUserId });
+    return result.deletedCount > 0;
   }
 
-  /**
-   * Get public certificates for portfolio showcase
-   * Only returns public credential data, never exposing private server file paths
-   * @param {number} userId
-   * @returns {Promise<Array>}
-   */
   static async getPublicCertificates(userId) {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
+    const validUserId = parseObjectId(userId);
+    if (!validUserId) return [];
 
-    const query = `
-      SELECT id, title, issuing_organization, issue_date, credential_id, credential_url, created_at
-      FROM certificates
-      WHERE user_id = ?
-      ORDER BY created_at DESC, id DESC
-    `;
-    const [rows] = await pool.query(query, [userId]);
-    return rows;
+    // Explicitly exclude certificate_file so private paths are never exposed publicly
+    const docs = await Certificate.find({ user_id: validUserId })
+      .select('title issuing_organization issue_date credential_id credential_url created_at')
+      .sort({ created_at: -1, _id: -1 });
+    return docs.map((doc) => doc.toJSON());
   }
 
-  /**
-   * Count total certificates for a student
-   * @param {number} userId
-   * @returns {Promise<number>}
-   */
   static async countByUserId(userId) {
-    const pool = getPool();
-    if (!pool) throw new Error('Database connection is not available');
+    const validUserId = parseObjectId(userId);
+    if (!validUserId) return 0;
 
-    const query = 'SELECT COUNT(*) as count FROM certificates WHERE user_id = ?';
-    const [rows] = await pool.query(query, [userId]);
-    return rows[0] ? rows[0].count : 0;
+    return Certificate.countDocuments({ user_id: validUserId });
   }
 }
 

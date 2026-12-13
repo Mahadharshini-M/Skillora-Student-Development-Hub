@@ -75,8 +75,8 @@ const addCertificateValidationRules = [
 // Validation for updating a certificate
 const updateCertificateValidationRules = [
   param('id')
-    .isInt({ min: 1 })
-    .withMessage('A valid positive certificate ID is required'),
+    .isMongoId()
+    .withMessage('A valid certificate ID is required'),
   body('title')
     .optional()
     .trim()
@@ -144,7 +144,7 @@ router.use(authenticateToken);
 router.get('/', certificatesController.getCertificates);
 
 // GET /api/certificates/:id/file - Stream/download private certificate file
-router.get('/:id/file', param('id').isInt({ min: 1 }), certificatesController.getCertificateFile);
+router.get('/:id/file', param('id').isMongoId(), certificatesController.getCertificateFile);
 
 // POST /api/certificates - Add a new certificate with optional file upload
 router.post(
@@ -165,7 +165,7 @@ router.put(
 // DELETE /api/certificates/:id - Delete a certificate
 router.delete(
   '/:id',
-  param('id').isInt({ min: 1 }),
+  param('id').isMongoId(),
   certificatesController.deleteCertificate
 );
 

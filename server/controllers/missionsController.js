@@ -1,20 +1,17 @@
-const { validationResult } = require('express-validator');
 const MissionModel = require('../models/missionModel');
-const { getDbStatus } = require('../config/db');
+const {
+  sendValidationErrorIfAny,
+  sendDbUnavailableIfNeeded,
+  parseObjectId,
+} = require('../utils/controllerHelpers');
 
 /**
- * Retrieve all weekly missions for the authenticated student
+ * Retrieve all weekly missions for the authenticated student.
  * GET /api/missions
  */
 async function getMissions(req, res, next) {
   try {
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
     const missions = await MissionModel.findByUserId(req.user.id);
     const completed = missions.filter((m) => m.is_completed).length;
@@ -31,30 +28,13 @@ async function getMissions(req, res, next) {
 }
 
 /**
- * Create a new weekly mission
+ * Create a new weekly mission.
  * POST /api/missions
  */
 async function addMission(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array().map((err) => ({
-          field: err.path,
-          message: err.msg,
-        })),
-      });
-    }
-
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
     const title = req.body.title;
     const isCompleted = req.body.is_completed !== undefined ? Boolean(req.body.is_completed) : false;
@@ -76,32 +56,22 @@ async function addMission(req, res, next) {
 }
 
 /**
- * Update an existing weekly mission
+ * Update an existing weekly mission.
  * PUT /api/missions/:id
  */
 async function updateMission(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
+
+    const missionId = parseObjectId(req.params.id);
+    if (!missionId) {
       return res.status(400).json({
         success: false,
-        message: 'Validation failed',
-        errors: errors.array().map((err) => ({
-          field: err.path,
-          message: err.msg,
-        })),
+        message: 'A valid positive mission ID is required.',
       });
     }
 
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
-
-    const missionId = parseInt(req.params.id, 10);
     const updates = {};
     if (req.body.title !== undefined) updates.title = req.body.title;
     if (req.body.is_completed !== undefined) {
@@ -129,32 +99,22 @@ async function updateMission(req, res, next) {
 }
 
 /**
- * Delete a weekly mission
+ * Delete a weekly mission.
  * DELETE /api/missions/:id
  */
 async function deleteMission(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
+
+    const missionId = parseObjectId(req.params.id);
+    if (!missionId) {
       return res.status(400).json({
         success: false,
-        message: 'Validation failed',
-        errors: errors.array().map((err) => ({
-          field: err.path,
-          message: err.msg,
-        })),
+        message: 'A valid positive mission ID is required.',
       });
     }
 
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
-
-    const missionId = parseInt(req.params.id, 10);
     const deleted = await MissionModel.delete(missionId, req.user.id);
     if (!deleted) {
       return res.status(404).json({
@@ -173,30 +133,13 @@ async function deleteMission(req, res, next) {
 }
 
 /**
- * Migrate legacy browser localStorage missions into MySQL safely
+ * Migrate legacy browser localStorage missions into MySQL safely.
  * POST /api/missions/migrate
  */
 async function migrateMissions(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array().map((err) => ({
-          field: err.path,
-          message: err.msg,
-        })),
-      });
-    }
-
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
     const incoming = Array.isArray(req.body.missions) ? req.body.missions.slice(0, 50) : [];
     const { inserted, missions } = await MissionModel.migrateBatch(req.user.id, incoming);

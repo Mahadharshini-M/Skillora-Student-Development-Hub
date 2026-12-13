@@ -1,32 +1,18 @@
-const { validationResult } = require('express-validator');
 const StudentModel = require('../models/studentModel');
-const { getDbStatus } = require('../config/db');
+const {
+  sendValidationErrorIfAny,
+  sendDbUnavailableIfNeeded,
+  parseObjectId,
+} = require('../utils/controllerHelpers');
 
 /**
- * Retrieve public student directory with optional search, department, skill filters & pagination
+ * Retrieve public student directory with optional search, filters & pagination.
  * GET /api/students
  */
 async function getStudentsDirectory(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid query parameters',
-        errors: errors.array().map((err) => ({
-          field: err.path,
-          message: err.msg,
-        })),
-      });
-    }
-
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
     const { search, department, skill, graduation_year, page, limit } = req.query;
 
@@ -55,33 +41,23 @@ async function getStudentsDirectory(req, res, next) {
 }
 
 /**
- * Retrieve a single student's public portfolio by ID
- * Enforces is_public visibility and exposes only permitted public fields
+ * Retrieve a single student's public portfolio by ID.
+ * Enforces is_public visibility and exposes only permitted public fields.
  * GET /api/students/:id
  */
 async function getPublicStudentProfile(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
+
+    const studentId = parseObjectId(req.params.id);
+    if (!studentId) {
       return res.status(400).json({
         success: false,
-        message: 'A valid positive student ID is required.',
-        errors: errors.array().map((err) => ({
-          field: err.path,
-          message: err.msg,
-        })),
+        message: 'A valid student ID is required.',
       });
     }
 
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
-
-    const studentId = parseInt(req.params.id, 10);
     const result = await StudentModel.findPublicProfileById(studentId);
 
     if (!result) {

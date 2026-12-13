@@ -1,8 +1,10 @@
-const bcrypt = require('bcrypt');
+const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { validationResult } = require('express-validator');
 const UserModel = require('../models/userModel');
-const { getDbStatus } = require('../config/db');
+const {
+  sendValidationErrorIfAny,
+  sendDbUnavailableIfNeeded,
+} = require('../utils/controllerHelpers');
 
 const BCRYPT_SALT_ROUNDS = 12;
 
@@ -48,28 +50,8 @@ function deriveInitials(name) {
  */
 async function register(req, res, next) {
   try {
-    // 1. Validation check
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array().map(err => ({
-          field: err.path,
-          message: err.msg,
-        })),
-      });
-    }
-
-    // 2. Database readiness check
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable. Please try again shortly.',
-        details: dbStatus.message,
-      });
-    }
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
     const { name, email, password, department, college } = req.body;
 
@@ -127,28 +109,8 @@ async function register(req, res, next) {
  */
 async function login(req, res, next) {
   try {
-    // 1. Validation check
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array().map(err => ({
-          field: err.path,
-          message: err.msg,
-        })),
-      });
-    }
-
-    // 2. Database readiness check
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable. Please try again shortly.',
-        details: dbStatus.message,
-      });
-    }
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
     const { email, password } = req.body;
 

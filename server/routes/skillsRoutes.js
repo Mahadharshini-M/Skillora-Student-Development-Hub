@@ -32,8 +32,8 @@ const addSkillValidationRules = [
 // Validation for updating a skill
 const updateSkillValidationRules = [
   param('id')
-    .isInt({ min: 1 })
-    .withMessage('A valid positive skill ID is required'),
+    .isMongoId()
+    .withMessage('A valid skill ID is required'),
   body('name')
     .optional()
     .trim()

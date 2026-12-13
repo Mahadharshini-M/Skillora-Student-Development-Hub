@@ -1,57 +1,43 @@
 const path = require('path');
-const fs = require('fs');
-const { validationResult } = require('express-validator');
 const ResumeModel = require('../models/resumeModel');
-const { getDbStatus } = require('../config/db');
-const { resumeUploadDir } = require('../middleware/uploadMiddleware');
+const storageService = require('../services/storageService');
+const {
+  sendValidationErrorIfAny,
+  sendDbUnavailableIfNeeded,
+  parseObjectId,
+} = require('../utils/controllerHelpers');
+
+const RESUME_MIME_TYPES = {
+  '.pdf': 'application/pdf',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+};
 
 /**
- * Helper to safely unlink a resume file from disk
- * @param {string} filePath
- */
-function safeUnlink(filePath) {
-  if (!filePath) return;
-  try {
-    const filename = path.basename(filePath);
-    const resolvedPath = path.join(resumeUploadDir, filename);
-    if (fs.existsSync(resolvedPath)) {
-      fs.unlinkSync(resolvedPath);
-    }
-  } catch (err) {
-    console.warn(`[File Warning] Failed to delete resume file ${filePath}: ${err.message}`);
-  }
-}
-
-/**
- * Sanitize original filename for safe storage as display name
- * @param {string} originalName
- * @returns {string}
+ * Sanitize original filename for safe storage as display name.
  */
 function sanitizeDisplayName(originalName) {
   const base = path.basename(String(originalName || 'resume.pdf')).replace(/[\r\n<>:"/\\|?*]/g, '_');
   return base.slice(0, 250) || 'resume.pdf';
 }
 
+function formatResume(resume) {
+  return {
+    ...resume,
+    file_url: `/api/resumes/${resume.id}/file`,
+  };
+}
+
 /**
- * List all resumes for the authenticated student
+ * List all resumes for the authenticated student.
  * GET /api/resumes
  */
 async function getResumes(req, res, next) {
   try {
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
     const resumes = await ResumeModel.findByUserId(req.user.id);
-    const formattedResumes = resumes.map((r) => ({
-      ...r,
-      file_url: `/api/resumes/${r.id}/file`,
-    }));
-
+    const formattedResumes = resumes.map(formatResume);
     const primaryResume = formattedResumes.find((r) => r.is_primary) || null;
 
     return res.status(200).json({
@@ -66,19 +52,13 @@ async function getResumes(req, res, next) {
 }
 
 /**
- * Upload a new resume for the authenticated student
+ * Upload a new resume for the authenticated student.
  * POST /api/resumes
  */
 async function uploadResume(req, res, next) {
+  let savedResumePath = null;
   try {
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      if (req.file) safeUnlink(req.file.path);
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
+    if (sendDbUnavailableIfNeeded(req, res)) return;
 
     if (!req.file) {
       return res.status(400).json({
@@ -95,12 +75,18 @@ async function uploadResume(req, res, next) {
         req.body.replace_primary === 'true');
 
     const safeOriginalName = sanitizeDisplayName(req.file.originalname);
-    const relativePath = `/uploads/resumes/${path.basename(req.file.path)}`;
+    const saved = await storageService.saveUploadedFile({
+      category: 'resumes',
+      prefix: 'resume',
+      studentId: req.user.id,
+      file: req.file,
+    });
+    savedResumePath = saved.storedPath;
 
     const created = await ResumeModel.create({
       userId: req.user.id,
       fileName: safeOriginalName,
-      filePath: relativePath,
+      filePath: saved.storedPath,
       fileType: req.file.mimetype,
       fileSize: req.file.size,
       isPrimary: Boolean(wantPrimary),
@@ -109,46 +95,34 @@ async function uploadResume(req, res, next) {
     return res.status(201).json({
       success: true,
       message: 'Resume uploaded successfully!',
-      resume: {
-        ...created,
-        file_url: `/api/resumes/${created.id}/file`,
-      },
+      resume: formatResume(created),
     });
   } catch (error) {
-    if (req.file) safeUnlink(req.file.path);
+    if (savedResumePath) {
+      await storageService.deleteStoredFile('resumes', savedResumePath);
+    }
     next(error);
   }
 }
 
 /**
- * Set a resume as the primary resume for the authenticated student
+ * Set a resume as the primary resume for the authenticated student.
  * PUT /api/resumes/:id/primary
  */
 async function setPrimaryResume(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
+
+    const resumeId = parseObjectId(req.params.id);
+    if (!resumeId) {
       return res.status(400).json({
         success: false,
-        message: 'Validation failed',
-        errors: errors.array().map((err) => ({
-          field: err.path,
-          message: err.msg,
-        })),
+        message: 'A valid positive resume ID is required.',
       });
     }
 
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
-
-    const resumeId = parseInt(req.params.id, 10);
     const updated = await ResumeModel.setPrimary(resumeId, req.user.id);
-
     if (!updated) {
       return res.status(404).json({
         success: false,
@@ -159,10 +133,7 @@ async function setPrimaryResume(req, res, next) {
     return res.status(200).json({
       success: true,
       message: `"${updated.file_name}" is now set as your primary resume.`,
-      resume: {
-        ...updated,
-        file_url: `/api/resumes/${updated.id}/file`,
-      },
+      resume: formatResume(updated),
     });
   } catch (error) {
     next(error);
@@ -170,34 +141,23 @@ async function setPrimaryResume(req, res, next) {
 }
 
 /**
- * Delete a resume belonging to the authenticated student
+ * Delete a resume belonging to the authenticated student.
  * DELETE /api/resumes/:id
  */
 async function deleteResume(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
+
+    const resumeId = parseObjectId(req.params.id);
+    if (!resumeId) {
       return res.status(400).json({
         success: false,
-        message: 'Validation failed',
-        errors: errors.array().map((err) => ({
-          field: err.path,
-          message: err.msg,
-        })),
+        message: 'A valid positive resume ID is required.',
       });
     }
 
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
-
-    const resumeId = parseInt(req.params.id, 10);
     const existing = await ResumeModel.findByIdAndUser(resumeId, req.user.id);
-
     if (!existing) {
       return res.status(404).json({
         success: false,
@@ -208,7 +168,7 @@ async function deleteResume(req, res, next) {
     await ResumeModel.delete(resumeId, req.user.id);
 
     if (existing.file_path) {
-      safeUnlink(existing.file_path);
+      await storageService.deleteStoredFile('resumes', existing.file_path);
     }
 
     return res.status(200).json({
@@ -221,34 +181,23 @@ async function deleteResume(req, res, next) {
 }
 
 /**
- * Securely view or download a private resume belonging to the authenticated student
+ * Stream or download a private resume belonging to the authenticated student.
  * GET /api/resumes/:id/file
  */
 async function getResumeFile(req, res, next) {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
+    if (sendValidationErrorIfAny(req, res)) return;
+    if (sendDbUnavailableIfNeeded(req, res)) return;
+
+    const resumeId = parseObjectId(req.params.id);
+    if (!resumeId) {
       return res.status(400).json({
         success: false,
-        message: 'Validation failed',
-        errors: errors.array().map((err) => ({
-          field: err.path,
-          message: err.msg,
-        })),
+        message: 'A valid positive resume ID is required.',
       });
     }
 
-    const dbStatus = getDbStatus();
-    if (!dbStatus.connected) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is temporarily unavailable.',
-      });
-    }
-
-    const resumeId = parseInt(req.params.id, 10);
     const resume = await ResumeModel.findByIdAndUser(resumeId, req.user.id);
-
     if (!resume) {
       return res.status(404).json({
         success: false,
@@ -257,30 +206,26 @@ async function getResumeFile(req, res, next) {
     }
 
     const safeFilename = path.basename(resume.file_path);
-    const fullPath = path.join(resumeUploadDir, safeFilename);
+    const ext = path.extname(safeFilename).toLowerCase();
+    const contentType = RESUME_MIME_TYPES[ext] || resume.file_type || 'application/octet-stream';
+    const disposition = req.query.download === '1' || req.query.download === 'true' ? 'attachment' : 'inline';
+    const downloadName = sanitizeDisplayName(resume.file_name);
 
-    if (!fs.existsSync(fullPath)) {
+    const sent = await storageService.sendStoredFile(res, {
+      category: 'resumes',
+      storedPath: resume.file_path,
+      contentType,
+      disposition,
+      downloadName,
+    });
+
+    if (!sent) {
       return res.status(404).json({
         success: false,
         message: 'The requested resume file was not found on the server.',
       });
     }
-
-    const ext = path.extname(safeFilename).toLowerCase();
-    const mimeTypes = {
-      '.pdf': 'application/pdf',
-      '.doc': 'application/msword',
-      '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    };
-
-    const contentType = mimeTypes[ext] || resume.file_type || 'application/octet-stream';
-    const disposition = req.query.download === '1' || req.query.download === 'true' ? 'attachment' : 'inline';
-    const downloadName = sanitizeDisplayName(resume.file_name);
-
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Content-Disposition', `${disposition}; filename="${downloadName}"`);
-
-    return res.sendFile(fullPath);
+    return undefined;
   } catch (error) {
     next(error);
   }

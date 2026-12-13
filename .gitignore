@@ -19,3 +19,13 @@ desktop.ini
 *.tmp
 *.bak
 .cache/
+
+# Database migration backups
+backups/
+
+# Internal audit, migration & HR preparation documentation (kept locally only)
+docs/
+
+# Personal certificate assets excluded from public repository
+assets/images/certificates/
+client/public/assets/images/certificates/

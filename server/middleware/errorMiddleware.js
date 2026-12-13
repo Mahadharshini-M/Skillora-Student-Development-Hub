@@ -11,11 +11,24 @@ function notFoundHandler(req, res, next) {
  * Global Error Handler Middleware
  */
 function errorHandler(err, req, res, next) {
-  const statusCode = err.statusCode || (res.statusCode === 200 ? 500 : res.statusCode);
+  let statusCode = err.statusCode || (res.statusCode === 200 ? 500 : res.statusCode);
+  let message = err.message || 'Internal Server Error';
+
+  if (err.name === 'CastError') {
+    statusCode = 400;
+    message = 'Invalid identifier format.';
+  } else if (err.name === 'ValidationError') {
+    statusCode = 400;
+    const firstKey = err.errors ? Object.keys(err.errors)[0] : '';
+    message = (firstKey && err.errors[firstKey].message) || 'Validation failed.';
+  } else if (err.code === 11000) {
+    statusCode = 409;
+    message = 'A duplicate record already exists.';
+  }
 
   res.status(statusCode).json({
     success: false,
-    message: err.message || 'Internal Server Error',
+    message,
     path: req.originalUrl,
     method: req.method,
     timestamp: new Date().toISOString(),

@@ -4,7 +4,7 @@ const dotenv = require('dotenv');
 const path = require('path');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-const { initDatabase, getDbStatus } = require('./config/db');
+const { connectMongoDB, getMongoStatus } = require('./config/mongodb');
 const authRoutes = require('./routes/authRoutes');
 const profileRoutes = require('./routes/profileRoutes');
 const skillsRoutes = require('./routes/skillsRoutes');
@@ -15,6 +15,7 @@ const resumesRoutes = require('./routes/resumesRoutes');
 const studentsRoutes = require('./routes/studentsRoutes');
 const missionsRoutes = require('./routes/missionsRoutes');
 const { avatarUploadDir } = require('./middleware/uploadMiddleware');
+const storageService = require('./services/storageService');
 const { notFoundHandler, errorHandler } = require('./middleware/errorMiddleware');
 
 // Load environment variables
@@ -119,14 +120,27 @@ app.use('/api', apiLimiter);
 app.use('/uploads/avatars', (req, res, next) => {
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   next();
-}, express.static(avatarUploadDir));
+}, express.static(avatarUploadDir), async (req, res, next) => {
+  try {
+    const sent = await storageService.sendStoredFile(res, {
+      category: 'avatars',
+      storedPath: req.path,
+    });
+    if (!sent) {
+      return next();
+    }
+    return undefined;
+  } catch (err) {
+    return next(err);
+  }
+});
 
 /**
  * Health Check Endpoint
  * GET /api/health
  */
 app.get('/api/health', (req, res) => {
-  const dbStatus = getDbStatus();
+  const mongoStatus = getMongoStatus();
   const isProd = NODE_ENV === 'production';
 
   res.status(200).json({
@@ -136,18 +150,27 @@ app.get('/api/health', (req, res) => {
     timestamp: new Date().toISOString(),
     uptimeSeconds: Math.floor(process.uptime()),
     storage: {
+      provider: storageService.getStorageMode(),
       persistentUploadDirConfigured: Boolean(process.env.UPLOAD_DIR),
     },
     database: isProd
       ? {
-          connected: dbStatus.connected,
+          connected: mongoStatus.connected,
         }
       : {
-          connected: dbStatus.connected,
-          name: dbStatus.database,
-          host: dbStatus.host,
-          port: dbStatus.port,
-          message: dbStatus.message,
+          connected: mongoStatus.connected,
+          engine: 'mongodb',
+          name: mongoStatus.database,
+          message: mongoStatus.message,
+        },
+    mongodb: isProd
+      ? {
+          connected: mongoStatus.connected,
+        }
+      : {
+          connected: mongoStatus.connected,
+          database: mongoStatus.database,
+          message: mongoStatus.message,
         },
   });
 });
@@ -222,7 +245,7 @@ app.use(errorHandler);
  */
 async function startServer() {
   console.log(`[Skillora] Initializing backend services...`);
-  await initDatabase();
+  await connectMongoDB();
 
   app.listen(PORT, () => {
     console.log(`=======================================================`);
